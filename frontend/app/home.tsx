@@ -1,25 +1,27 @@
 import React, { useEffect, useState } from "react";
 import {
+  Alert,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
-import { useRouter } from "expo-router";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Haptics from "expo-haptics";
 import Animated, {
   FadeInDown,
   useReducedMotion,
 } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Plus, Settings, Trash2, X } from "lucide-react-native";
+import { ChevronRight, Clock, Plus, Settings } from "lucide-react-native";
 import { ChecklistItemRow } from "@/components/ChecklistItemRow";
+import { AnimatedInputBar } from "@/components/dashboard/AnimatedInputBar";
+import { CircularProgressRing } from "@/components/dashboard/CircularProgressRing";
+import { DisclosureSources } from "@/components/dashboard/DisclosureSources";
+import { SegmentedControl } from "@/components/dashboard/SegmentedControl";
+import { ToastBanner } from "@/components/dashboard/ToastBanner";
 import { ReclaimMascot } from "@/components/onboarding/ReclaimMascot";
 import { MOTION_CONFIG } from "@/constants/motion";
 import { darkColors, radii, spacing, typography } from "@/constants/theme";
@@ -29,23 +31,32 @@ import {
   saveSituations,
   type RecoverySituation,
 } from "@/services/recoveryStorage";
-import { ONBOARDING_COMPLETE_KEY } from "./index";
+
+const FILTER_OPTIONS = [
+  { value: "active", label: "Active" },
+  { value: "resolved", label: "Resolved" },
+] as const;
 
 export default function HomeScreen() {
-  const router = useRouter();
   const reducedMotion = useReducedMotion();
 
   const [situations, setSituations] = useState<RecoverySituation[]>([]);
   const [filter, setFilter] = useState<"active" | "resolved">("active");
-  const [quickInput, setQuickInput] = useState("");
-  const [intakeOpen, setIntakeOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [newTitle, setNewTitle] = useState("");
-  const [newStepsText, setNewStepsText] = useState("");
+  const [inputText, setInputText] = useState("");
+  const [toast, setToast] = useState<{
+    message: string;
+    undoAction?: () => void;
+  } | null>(null);
 
   useEffect(() => {
     loadSituations().then(setSituations);
   }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 3200);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   const persist = (next: RecoverySituation[]) => {
     setSituations(next);
@@ -56,57 +67,28 @@ export default function HomeScreen() {
   const primary = filtered[0] ?? null;
   const recent = filtered.slice(1);
 
-  const handleQuickCreate = () => {
-    const trimmed = quickInput.trim();
-    if (!trimmed) return;
+  const handleSubmitSituation = (text: string) => {
     const created: RecoverySituation = {
       id: `sit-${Date.now()}`,
-      title: trimmed,
+      title: text,
       status: "active",
       updatedAt: new Date().toISOString(),
       actions: [
-        { id: `act-${Date.now()}-1`, title: "Pause and take one breath.", status: "pending" },
-        { id: `act-${Date.now()}-2`, title: "List what is in your control right now.", status: "pending" },
+        {
+          id: `act-${Date.now()}-1`,
+          title: "Identify one immediate next step",
+          status: "pending",
+        },
       ],
     };
     persist([created, ...situations]);
-    setQuickInput("");
+    setInputText("");
     setFilter("active");
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-  };
-
-  const handleModalCreate = () => {
-    const title = newTitle.trim();
-    if (!title) return;
-    const lines = newStepsText
-      .split("\n")
-      .map((l) => l.trim())
-      .filter(Boolean);
-    const actions =
-      lines.length > 0
-        ? lines.map((line, i) => ({
-            id: `act-${Date.now()}-${i}`,
-            title: line,
-            status: "pending" as const,
-          }))
-        : [{ id: `act-${Date.now()}-0`, title: "Identify one immediate next step.", status: "pending" as const }];
-
-    const created: RecoverySituation = {
-      id: `sit-${Date.now()}`,
-      title,
-      status: "active",
-      updatedAt: new Date().toISOString(),
-      actions,
-    };
-    persist([created, ...situations]);
-    setNewTitle("");
-    setNewStepsText("");
-    setIntakeOpen(false);
-    setFilter("active");
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    setToast({ message: "Situation added" });
   };
 
   const toggleActionComplete = (situationId: string, actionId: string) => {
+    const previous = situations;
     const next = situations.map((s) => {
       if (s.id !== situationId) return s;
       const actions = s.actions.map((a) =>
@@ -120,7 +102,8 @@ export default function HomeScreen() {
             }
           : a
       );
-      const allDone = actions.length > 0 && actions.every((a) => a.status === "completed");
+      const allDone =
+        actions.length > 0 && actions.every((a) => a.status === "completed");
       return {
         ...s,
         actions,
@@ -129,6 +112,10 @@ export default function HomeScreen() {
       };
     });
     persist(next);
+    setToast({
+      message: "Action updated",
+      undoAction: () => persist(previous),
+    });
   };
 
   const toggleActionBlocked = (situationId: string, actionId: string) => {
@@ -151,35 +138,46 @@ export default function HomeScreen() {
       };
     });
     persist(next);
+    setToast({ message: "Action status updated" });
   };
 
-  const setCheckIn = (
-    situationId: string,
-    mood: RecoverySituation["emotionalCheckIn"]
-  ) => {
-    const next = situations.map((s) =>
-      s.id === situationId
-        ? { ...s, emotionalCheckIn: mood, updatedAt: new Date().toISOString() }
-        : s
-    );
-    persist(next);
-  };
-
-  const deleteSituation = (situationId: string) => {
-    persist(situations.filter((s) => s.id !== situationId));
+  const handleSituationLongPress = (situation: RecoverySituation) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    Alert.alert(situation.title, "Choose an action", [
+      {
+        text:
+          situation.status === "active" ? "Mark resolved" : "Reopen situation",
+        onPress: () => {
+          const next = situations.map((s) =>
+            s.id === situation.id
+              ? {
+                  ...s,
+                  status:
+                    s.status === "active"
+                      ? ("resolved" as const)
+                      : ("active" as const),
+                  updatedAt: new Date().toISOString(),
+                }
+              : s
+          );
+          persist(next);
+        },
+      },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: () =>
+          persist(situations.filter((s) => s.id !== situation.id)),
+      },
+      { text: "Cancel", style: "cancel" },
+    ]);
   };
 
   const handleLoadDevExample = () => {
     const example = createDevExampleSituation();
     persist([example, ...situations]);
     setFilter("active");
-    setSettingsOpen(false);
-  };
-
-  const handleReplayOnboarding = async () => {
-    await AsyncStorage.removeItem(ONBOARDING_COMPLETE_KEY);
-    setSettingsOpen(false);
-    router.replace("/onboarding");
+    setToast({ message: "Dev example loaded" });
   };
 
   const enterAnim = (index: number) =>
@@ -188,6 +186,10 @@ export default function HomeScreen() {
       : FadeInDown.duration(MOTION_CONFIG.dashboardEntrance.duration)
           .delay(index * MOTION_CONFIG.dashboardEntrance.stagger)
           .easing(MOTION_CONFIG.dashboardEntrance.easing);
+
+  const completedCount = primary
+    ? primary.actions.filter((a) => a.status === "completed").length
+    : 0;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
@@ -198,83 +200,70 @@ export default function HomeScreen() {
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
         >
-          {/* Header */}
+          {/* Editorial Two-Line Header */}
           <Animated.View entering={enterAnim(0)} style={styles.header}>
-            <Text style={styles.headerTitle}>Your recovery</Text>
+            <View style={styles.titleBlock}>
+              <Text style={styles.titleYour}>Your</Text>
+              <Text style={styles.titleRecovery}>recovery</Text>
+            </View>
             <Pressable
-              onPress={() => setSettingsOpen(true)}
+              onPress={() =>
+                setToast({ message: "Settings will open in the next phase" })
+              }
               accessibilityRole="button"
               accessibilityLabel="Settings"
-              style={styles.iconButton}
+              style={styles.settingsBtn}
             >
               <Settings size={20} color={darkColors.textPrimary} />
             </Pressable>
           </Animated.View>
 
-          {/* Mascot peeking ~30pt above situation input */}
+          {/* Mascot peeking behind AnimatedInputBar */}
           <Animated.View entering={enterAnim(1)} style={styles.inputSection}>
-            <View style={styles.mascotPeek}>
-              <ReclaimMascot size={60} />
+            <View style={styles.mascotPeek} pointerEvents="none">
+              <ReclaimMascot size={62} />
             </View>
-            <View style={styles.inputBox}>
-              <TextInput
-                value={quickInput}
-                onChangeText={setQuickInput}
-                onSubmitEditing={handleQuickCreate}
-                placeholder="What happened today?"
-                placeholderTextColor={darkColors.textSecondary}
-                returnKeyType="done"
-                style={styles.situationInput}
-                accessibilityLabel="What happened today?"
-              />
-            </View>
+            <AnimatedInputBar
+              value={inputText}
+              onChangeText={setInputText}
+              onSubmit={handleSubmitSituation}
+            />
           </Animated.View>
 
-          {/* Filters */}
-          <Animated.View entering={enterAnim(2)} style={styles.filterRow}>
-            {(["active", "resolved"] as const).map((tab) => {
-              const active = filter === tab;
-              return (
-                <Pressable
-                  key={tab}
-                  onPress={() => setFilter(tab)}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: active }}
-                  style={[styles.filterChip, active && styles.filterChipActive]}
-                >
-                  <Text
-                    style={[
-                      styles.filterText,
-                      active && styles.filterTextActive,
-                    ]}
-                  >
-                    {tab === "active" ? "Active" : "Resolved"}
-                  </Text>
-                </Pressable>
-              );
-            })}
+          {/* Active / Resolved Segmented Control */}
+          <Animated.View entering={enterAnim(2)}>
+            <SegmentedControl
+              options={FILTER_OPTIONS}
+              selected={filter}
+              onSelect={setFilter}
+            />
           </Animated.View>
 
-          {/* Primary Recovery Card or Empty State */}
+          {/* Dominant Recovery Card or Empty State */}
           <Animated.View entering={enterAnim(3)}>
             {primary ? (
-              <View style={styles.card}>
-                <View style={styles.cardHeader}>
-                  <View style={styles.cardTitleWrap}>
+              <Pressable
+                onLongPress={() => handleSituationLongPress(primary)}
+                style={styles.card}
+              >
+                <View style={styles.cardTopRow}>
+                  <View style={styles.cardTitleBlock}>
                     {primary.isDevExample && (
-                      <Text style={styles.devBadge}>DEV EXAMPLE</Text>
+                      <Text style={styles.devBadge}>DEV FIXTURE</Text>
                     )}
                     <Text style={styles.cardTitle}>{primary.title}</Text>
+                    {primary.subtitle ? (
+                      <Text style={styles.cardSubtitle}>
+                        {primary.subtitle}
+                      </Text>
+                    ) : null}
                   </View>
-                  <Pressable
-                    onPress={() => deleteSituation(primary.id)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Delete ${primary.title}`}
-                    style={styles.iconButton}
-                  >
-                    <Trash2 size={18} color={darkColors.textSecondary} />
-                  </Pressable>
+                  <CircularProgressRing
+                    completed={completedCount}
+                    total={primary.actions.length}
+                  />
                 </View>
 
                 <View style={styles.checklist}>
@@ -292,53 +281,26 @@ export default function HomeScreen() {
                   ))}
                 </View>
 
-                {/* Optional emotional check-in */}
-                <View style={styles.checkInRow}>
-                  <Text style={styles.checkInLabel}>Check-in:</Text>
-                  {(["overwhelmed", "steady", "relieved"] as const).map(
-                    (mood) => {
-                      const selected = primary.emotionalCheckIn === mood;
-                      return (
-                        <Pressable
-                          key={mood}
-                          onPress={() => setCheckIn(primary.id, mood)}
-                          style={[
-                            styles.moodChip,
-                            selected && styles.moodChipSelected,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.moodText,
-                              selected && styles.moodTextSelected,
-                            ]}
-                          >
-                            {mood}
-                          </Text>
-                        </Pressable>
-                      );
-                    }
-                  )}
-                </View>
-              </View>
+                <DisclosureSources sources={primary.sources} />
+              </Pressable>
             ) : (
               <View style={styles.emptyCard}>
                 <Text style={styles.emptyTitle}>
                   {filter === "active"
-                    ? "No active situations"
+                    ? "No active recovery"
                     : "No resolved situations yet"}
                 </Text>
                 <Text style={styles.emptyBody}>
-                  Describe what happened above or tap + to create a step-by-step
-                  recovery checklist.
+                  Describe what happened above to start a calm, step-by-step
+                  recovery plan.
                 </Text>
                 {filter === "active" && (
                   <Pressable
                     onPress={handleLoadDevExample}
-                    style={styles.devExampleBtn}
+                    style={styles.devFixtureBtn}
                   >
-                    <Text style={styles.devExampleText}>
-                      Load dev example (Laptop crash)
+                    <Text style={styles.devFixtureText}>
+                      Load laptop-crash dev fixture
                     </Text>
                   </Pressable>
                 )}
@@ -350,122 +312,55 @@ export default function HomeScreen() {
           {recent.length > 0 && (
             <Animated.View entering={enterAnim(4)} style={styles.recentSection}>
               <Text style={styles.sectionHeading}>Recent situations</Text>
-              {recent.map((item) => {
-                const done = item.actions.filter(
-                  (a) => a.status === "completed"
-                ).length;
-                return (
-                  <View key={item.id} style={styles.recentCard}>
-                    <View style={styles.recentInfo}>
-                      <Text style={styles.recentTitle}>{item.title}</Text>
-                      <Text style={styles.recentMeta}>
-                        {done}/{item.actions.length} actions · {item.status} ·{" "}
-                        {new Date(item.updatedAt).toLocaleDateString()}
-                      </Text>
-                    </View>
+              {recent.map((item) => (
+                <Pressable
+                  key={item.id}
+                  onLongPress={() => handleSituationLongPress(item)}
+                  style={({ pressed }) => [
+                    styles.recentRow,
+                    pressed && styles.recentRowPressed,
+                  ]}
+                >
+                  <View style={styles.recentIcon}>
+                    <Clock size={16} color={darkColors.textSecondary} />
                   </View>
-                );
-              })}
+                  <View style={styles.recentMeta}>
+                    <Text style={styles.recentTitle} numberOfLines={1}>
+                      {item.title}
+                    </Text>
+                    <Text style={styles.recentDate}>
+                      {new Date(item.updatedAt).toLocaleDateString()}
+                    </Text>
+                  </View>
+                  <ChevronRight size={18} color={darkColors.textSubtle} />
+                </Pressable>
+              ))}
             </Animated.View>
           )}
         </ScrollView>
 
+        <ToastBanner
+          message={toast?.message ?? null}
+          actionLabel={toast?.undoAction ? "Undo" : undefined}
+          onAction={toast?.undoAction}
+        />
+
         {/* Floating Action Button */}
         <Pressable
-          onPress={() => setIntakeOpen(true)}
+          onPress={() => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
+              () => {}
+            );
+            setToast({
+              message: "Situation intake screen connects in the next phase",
+            });
+          }}
           accessibilityRole="button"
           accessibilityLabel="Start a new recovery"
           style={styles.fab}
         >
           <Plus size={26} color="#FFFFFF" strokeWidth={2.5} />
         </Pressable>
-
-        {/* Native Situation Intake Modal */}
-        <Modal
-          visible={intakeOpen}
-          animationType="slide"
-          transparent
-          onRequestClose={() => setIntakeOpen(false)}
-        >
-          <View style={styles.modalBackdrop}>
-            <View style={styles.modalSheet}>
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>Start a new recovery</Text>
-                <Pressable
-                  onPress={() => setIntakeOpen(false)}
-                  accessibilityLabel="Close"
-                  style={styles.iconButton}
-                >
-                  <X size={20} color={darkColors.textPrimary} />
-                </Pressable>
-              </View>
-
-              <TextInput
-                value={newTitle}
-                onChangeText={setNewTitle}
-                placeholder="What happened?"
-                placeholderTextColor={darkColors.textSecondary}
-                style={styles.modalInput}
-              />
-
-              <TextInput
-                value={newStepsText}
-                onChangeText={setNewStepsText}
-                placeholder="Optional checklist steps (one per line)"
-                placeholderTextColor={darkColors.textSecondary}
-                multiline
-                numberOfLines={4}
-                style={[styles.modalInput, styles.modalTextarea]}
-              />
-
-              <Pressable
-                onPress={handleModalCreate}
-                style={styles.modalSubmit}
-              >
-                <Text style={styles.modalSubmitText}>Create checklist</Text>
-              </Pressable>
-            </View>
-          </View>
-        </Modal>
-
-        {/* Settings Modal */}
-        <Modal
-          visible={settingsOpen}
-          animationType="fade"
-          transparent
-          onRequestClose={() => setSettingsOpen(false)}
-        >
-          <View style={styles.modalBackdrop}>
-            <View style={styles.modalSheet}>
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>Settings</Text>
-                <Pressable
-                  onPress={() => setSettingsOpen(false)}
-                  accessibilityLabel="Close settings"
-                  style={styles.iconButton}
-                >
-                  <X size={20} color={darkColors.textPrimary} />
-                </Pressable>
-              </View>
-
-              <Pressable
-                onPress={handleReplayOnboarding}
-                style={styles.settingsRow}
-              >
-                <Text style={styles.settingsText}>Replay onboarding</Text>
-              </Pressable>
-
-              <Pressable
-                onPress={handleLoadDevExample}
-                style={styles.settingsRow}
-              >
-                <Text style={styles.settingsText}>
-                  Load dev example (Laptop crash)
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-        </Modal>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -481,272 +376,173 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: 110,
+    paddingTop: spacing.sm,
+    paddingBottom: 112,
     gap: spacing.lg,
   },
   header: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     justifyContent: "space-between",
   },
-  headerTitle: {
-    fontFamily: typography.fonts.heading,
-    fontSize: typography.sizes.header,
-    color: darkColors.textPrimary,
+  titleBlock: {
+    gap: 0,
   },
-  iconButton: {
+  titleYour: {
+    fontFamily: typography.fonts.sansExtraBold,
+    fontSize: typography.sizes.headerYour,
+    color: darkColors.textPrimary,
+    letterSpacing: -0.8,
+    lineHeight: 42,
+  },
+  titleRecovery: {
+    fontFamily: typography.fonts.serifItalic,
+    fontSize: typography.sizes.headerRecovery,
+    color: darkColors.textPrimary,
+    lineHeight: 50,
+    marginTop: -6,
+  },
+  settingsBtn: {
     width: 44,
     height: 44,
     alignItems: "center",
     justifyContent: "center",
+    marginTop: 4,
   },
   inputSection: {
-    marginTop: spacing.sm,
+    marginTop: -6,
   },
   mascotPeek: {
     alignSelf: "flex-end",
     marginRight: spacing.md,
-    marginBottom: -26,
-    zIndex: 2,
-  },
-  inputBox: {
-    backgroundColor: darkColors.surfaceElevated,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: darkColors.border,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    zIndex: 3,
-  },
-  situationInput: {
-    fontFamily: typography.fonts.body,
-    fontSize: 15,
-    color: darkColors.textPrimary,
-    minHeight: 44,
-  },
-  filterRow: {
-    flexDirection: "row",
-    gap: spacing.sm,
-  },
-  filterChip: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.pill,
-    backgroundColor: darkColors.surfaceSecondary,
-    minHeight: 44,
-    justifyContent: "center",
-  },
-  filterChipActive: {
-    backgroundColor: darkColors.mascotAccent,
-  },
-  filterText: {
-    fontFamily: typography.fonts.bodyMedium,
-    fontSize: 13,
-    color: darkColors.textSecondary,
-  },
-  filterTextActive: {
-    color: "#FFFFFF",
+    marginBottom: -28,
+    zIndex: 1,
   },
   card: {
-    backgroundColor: darkColors.surfaceElevated,
-    borderRadius: radii.lg,
-    padding: spacing.md,
+    backgroundColor: darkColors.surface,
+    borderRadius: radii.xl,
+    padding: spacing.lg,
     borderWidth: 1,
     borderColor: darkColors.border,
     gap: spacing.md,
   },
-  cardHeader: {
+  cardTopRow: {
     flexDirection: "row",
     alignItems: "flex-start",
     justifyContent: "space-between",
-    gap: spacing.sm,
+    gap: spacing.md,
   },
-  cardTitleWrap: {
+  cardTitleBlock: {
     flex: 1,
-    gap: 4,
+    gap: 2,
   },
   devBadge: {
-    fontFamily: typography.fonts.bodySemiBold,
+    fontFamily: typography.fonts.sansSemiBold,
     fontSize: 10,
     color: darkColors.highlight,
     letterSpacing: 0.8,
+    marginBottom: 2,
   },
   cardTitle: {
-    fontFamily: typography.fonts.bodyMedium,
-    fontSize: typography.sizes.cardTitle,
+    fontFamily: typography.fonts.sansBold,
+    fontSize: typography.sizes.situationTitle,
     color: darkColors.textPrimary,
+  },
+  cardSubtitle: {
+    fontFamily: typography.fonts.sansRegular,
+    fontSize: typography.sizes.description,
+    color: darkColors.textSecondary,
   },
   checklist: {
     gap: spacing.xs,
   },
-  checkInRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: spacing.xs,
-    paddingTop: spacing.xs,
-    borderTopWidth: 1,
-    borderTopColor: darkColors.border,
-  },
-  checkInLabel: {
-    fontFamily: typography.fonts.body,
-    fontSize: 12,
-    color: darkColors.textSecondary,
-    marginRight: spacing.xs,
-  },
-  moodChip: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 6,
-    borderRadius: radii.pill,
-    backgroundColor: darkColors.surfaceSecondary,
-  },
-  moodChipSelected: {
-    backgroundColor: darkColors.highlight,
-  },
-  moodText: {
-    fontFamily: typography.fonts.body,
-    fontSize: 12,
-    color: darkColors.textSecondary,
-  },
-  moodTextSelected: {
-    color: "#000000",
-    fontFamily: typography.fonts.bodyMedium,
-  },
   emptyCard: {
-    backgroundColor: darkColors.surfaceSecondary,
-    borderRadius: radii.lg,
+    backgroundColor: darkColors.surface,
+    borderRadius: radii.xl,
     padding: spacing.lg,
-    gap: spacing.sm,
     borderWidth: 1,
     borderColor: darkColors.border,
+    gap: spacing.sm,
   },
   emptyTitle: {
-    fontFamily: typography.fonts.bodySemiBold,
-    fontSize: 16,
+    fontFamily: typography.fonts.sansBold,
+    fontSize: 18,
     color: darkColors.textPrimary,
   },
   emptyBody: {
-    fontFamily: typography.fonts.body,
-    fontSize: 13,
+    fontFamily: typography.fonts.sansRegular,
+    fontSize: 14,
     color: darkColors.textSecondary,
     lineHeight: 20,
   },
-  devExampleBtn: {
+  devFixtureBtn: {
     marginTop: spacing.xs,
     alignSelf: "flex-start",
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.sm,
-    backgroundColor: darkColors.surfaceElevated,
+    paddingVertical: 10,
+    borderRadius: radii.md,
+    backgroundColor: darkColors.surfaceSecondary,
     borderWidth: 1,
     borderColor: darkColors.border,
   },
-  devExampleText: {
-    fontFamily: typography.fonts.bodyMedium,
+  devFixtureText: {
+    fontFamily: typography.fonts.sansMedium,
     fontSize: 13,
     color: darkColors.highlight,
   },
   recentSection: {
-    gap: spacing.sm,
+    gap: spacing.xs,
   },
   sectionHeading: {
-    fontFamily: typography.fonts.bodySemiBold,
-    fontSize: 14,
-    color: darkColors.textSecondary,
-  },
-  recentCard: {
-    backgroundColor: darkColors.surfaceSecondary,
-    borderRadius: radii.md,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: darkColors.border,
-  },
-  recentInfo: {
-    gap: 4,
-  },
-  recentTitle: {
-    fontFamily: typography.fonts.bodyMedium,
-    fontSize: 14,
+    fontFamily: typography.fonts.sansBold,
+    fontSize: typography.sizes.sectionHeading,
     color: darkColors.textPrimary,
+    marginBottom: spacing.xs,
+  },
+  recentRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: darkColors.border,
+    gap: spacing.md,
+    minHeight: 52,
+  },
+  recentRowPressed: {
+    opacity: 0.7,
+  },
+  recentIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: radii.sm,
+    backgroundColor: darkColors.surface,
+    alignItems: "center",
+    justifyContent: "center",
   },
   recentMeta: {
-    fontFamily: typography.fonts.body,
+    flex: 1,
+    gap: 2,
+  },
+  recentTitle: {
+    fontFamily: typography.fonts.sansMedium,
+    fontSize: 15,
+    color: darkColors.textPrimary,
+  },
+  recentDate: {
+    fontFamily: typography.fonts.sansRegular,
     fontSize: 12,
-    color: darkColors.textSecondary,
+    color: darkColors.textSubtle,
   },
   fab: {
     position: "absolute",
     right: spacing.lg,
     bottom: spacing.lg,
-    width: 58,
-    height: 58,
+    width: 60,
+    height: 60,
     borderRadius: radii.pill,
     backgroundColor: darkColors.mascotAccent,
     alignItems: "center",
     justifyContent: "center",
     elevation: 4,
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.75)",
-    justifyContent: "flex-end",
-  },
-  modalSheet: {
-    backgroundColor: darkColors.surfaceElevated,
-    borderTopLeftRadius: radii.lg,
-    borderTopRightRadius: radii.lg,
-    padding: spacing.lg,
-    gap: spacing.md,
-    borderTopWidth: 1,
-    borderColor: darkColors.border,
-  },
-  modalHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  modalTitle: {
-    fontFamily: typography.fonts.heading,
-    fontSize: 18,
-    color: darkColors.textPrimary,
-  },
-  modalInput: {
-    backgroundColor: darkColors.surfaceSecondary,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: darkColors.border,
-    padding: spacing.md,
-    color: darkColors.textPrimary,
-    fontFamily: typography.fonts.body,
-    fontSize: 14,
-  },
-  modalTextarea: {
-    minHeight: 100,
-    textAlignVertical: "top",
-  },
-  modalSubmit: {
-    height: 52,
-    borderRadius: radii.pill,
-    backgroundColor: darkColors.mascotAccent,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  modalSubmitText: {
-    fontFamily: typography.fonts.bodySemiBold,
-    fontSize: 15,
-    color: "#FFFFFF",
-  },
-  settingsRow: {
-    paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: darkColors.border,
-    minHeight: 44,
-    justifyContent: "center",
-  },
-  settingsText: {
-    fontFamily: typography.fonts.bodyMedium,
-    fontSize: 15,
-    color: darkColors.textPrimary,
   },
 });

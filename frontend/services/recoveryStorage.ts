@@ -8,11 +8,20 @@ export interface RecoveryAction {
   status: ActionStatus;
 }
 
+export interface RecoverySource {
+  title: string;
+  publisher: string;
+  guidance?: string;
+  url: string;
+}
+
 export interface RecoverySituation {
   id: string;
   title: string;
+  subtitle?: string;
   status: "active" | "resolved";
   actions: RecoveryAction[];
+  sources?: RecoverySource[];
   emotionalCheckIn?: "overwhelmed" | "steady" | "relieved";
   updatedAt: string;
   isDevExample?: boolean;
@@ -44,16 +53,15 @@ export async function saveSituations(
 export function createDevExampleSituation(): RecoverySituation {
   return {
     id: `dev-example-${Date.now()}`,
-    title: "Laptop crashed before submission",
+    title: "Laptop crashed",
+    subtitle: "Assignment due tonight",
     status: "active",
     isDevExample: true,
     updatedAt: new Date().toISOString(),
     actions: [
-      { id: "a1", title: "Check cloud storage.", status: "pending" },
-      { id: "a2", title: "Locate another device.", status: "pending" },
-      { id: "a3", title: "Check email attachments.", status: "pending" },
-      { id: "a4", title: "Inform your professor.", status: "pending" },
-      { id: "a5", title: "Resume your assignment.", status: "pending" },
+      { id: "a1", title: "Check cloud storage", status: "completed" },
+      { id: "a2", title: "Search shared chats", status: "pending" },
+      { id: "a3", title: "Email my professor", status: "pending" },
     ],
   };
 }
