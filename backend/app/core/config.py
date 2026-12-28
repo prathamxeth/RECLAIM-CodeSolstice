@@ -8,16 +8,16 @@ class Settings(BaseSettings):
     app_name: str = "RECLAIM — CodeSolstice API"
     app_env: str = "development"
     log_level: str = "INFO"
-    cors_origins: str = "http://localhost:3000"
+    cors_origins: str = "http://localhost:3000,http://localhost:8081,http://localhost:19006"
     database_url: str = (
         "postgresql+psycopg://reclaim:reclaim_dev_password@localhost:5432/reclaim_db"
     )
     jwt_secret_key: str = "reclaim-dev-secret-change-in-production"
     jwt_algorithm: str = "HS256"
-    access_token_expire_minutes: int = 1440
-    demo_user_email: str = "demo@reclaim.app"
-    demo_user_password: str = "demo1234"
-    demo_user_name: str = "RECLAIM Demo User"
+    access_token_expire_minutes: int = 15
+    refresh_token_expire_days: int = 30
+    ai_service_url: str = ""
+    ai_service_timeout_seconds: float = 20.0
 
     model_config = SettingsConfigDict(
         env_file=".env",

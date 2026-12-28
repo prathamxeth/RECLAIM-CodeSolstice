@@ -1,17 +1,18 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, Uuid
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
-from app.models.user import utcnow
+from app.core.security import utcnow
 
 
 class RecoveryPlan(Base):
-    """Versioned personalized recovery checklist for a crisis situation."""
+    """Versioned recovery checklist plan belonging to a situation."""
 
     __tablename__ = "recovery_plans"
+    __table_args__ = (UniqueConstraint("situation_id", "version", name="uq_situation_plan_version"),)
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     situation_id: Mapped[uuid.UUID] = mapped_column(
@@ -21,32 +22,24 @@ class RecoveryPlan(Base):
         nullable=False,
     )
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
-    focus_mode: Mapped[str] = mapped_column(String(32), default="balanced", nullable=False)
     summary: Mapped[str] = mapped_column(Text, nullable=False)
-    replan_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )
 
     situation = relationship("Situation", back_populates="plans")
     actions = relationship(
-        "ActionItem",
+        "Action",
         back_populates="plan",
         cascade="all, delete-orphan",
-        order_by="asc(ActionItem.order_index)",
-    )
-    sources = relationship(
-        "SourceReference",
-        back_populates="plan",
-        order_by="desc(SourceReference.relevance_score)",
+        order_by="asc(Action.position), asc(Action.created_at)",
     )
 
 
-class ActionItem(Base):
-    """Trackable step inside a recovery plan."""
+class Action(Base):
+    """Trackable action step within a recovery plan."""
 
-    __tablename__ = "action_items"
+    __tablename__ = "actions"
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     plan_id: Mapped[uuid.UUID] = mapped_column(
@@ -56,26 +49,50 @@ class ActionItem(Base):
         nullable=False,
     )
     title: Mapped[str] = mapped_column(String(200), nullable=False)
-    description: Mapped[str] = mapped_column(Text, nullable=False)
-    priority: Mapped[str] = mapped_column(String(24), default="next", nullable=False)
-    order_index: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    status: Mapped[str] = mapped_column(String(24), default="pending", nullable=False)
-    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    priority: Mapped[str] = mapped_column(String(32), default="medium", nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False)
+    position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    blocked_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
-    )
 
     plan = relationship("RecoveryPlan", back_populates="actions")
+    events = relationship(
+        "ActionEvent",
+        back_populates="action",
+        cascade="all, delete-orphan",
+        order_by="desc(ActionEvent.created_at)",
+    )
 
 
-class EmotionalCheckIn(Base):
-    """Emotional follow-up check-in tied to a situation and user."""
+class ActionEvent(Base):
+    """Audit event logging status transitions on an action."""
 
-    __tablename__ = "emotional_checkins"
+    __tablename__ = "action_events"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    action_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("actions.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
+    previous_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    new_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+    action = relationship("Action", back_populates="events")
+
+
+class CheckIn(Base):
+    """Emotional follow-up check-in tied to a situation."""
+
+    __tablename__ = "check_ins"
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     situation_id: Mapped[uuid.UUID] = mapped_column(
@@ -84,47 +101,10 @@ class EmotionalCheckIn(Base):
         index=True,
         nullable=False,
     )
-    user_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
-    )
-    mood_score: Mapped[int] = mapped_column(Integer, nullable=False)
-    feeling_label: Mapped[str] = mapped_column(String(64), nullable=False)
-    what_helped: Mapped[str | None] = mapped_column(Text, nullable=True)
-    reflection: Mapped[str | None] = mapped_column(Text, nullable=True)
+    mood: Mapped[str] = mapped_column(String(64), nullable=False)
+    optional_feedback: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )
 
-    situation = relationship("Situation", back_populates="checkins")
-    user = relationship("User", back_populates="checkins")
-
-
-class SourceReference(Base):
-    """RAG-backed guidance citation attached to a situation and recovery plan."""
-
-    __tablename__ = "source_references"
-
-    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    situation_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid(as_uuid=True),
-        ForeignKey("situations.id", ondelete="CASCADE"),
-        index=True,
-        nullable=False,
-    )
-    plan_id: Mapped[uuid.UUID | None] = mapped_column(
-        Uuid(as_uuid=True),
-        ForeignKey("recovery_plans.id", ondelete="SET NULL"),
-        index=True,
-        nullable=True,
-    )
-    title: Mapped[str] = mapped_column(String(200), nullable=False)
-    source_name: Mapped[str] = mapped_column(String(120), nullable=False)
-    url_or_ref: Mapped[str] = mapped_column(String(500), nullable=False)
-    excerpt: Mapped[str] = mapped_column(Text, nullable=False)
-    relevance_score: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utcnow, nullable=False
-    )
-
-    situation = relationship("Situation", back_populates="sources")
-    plan = relationship("RecoveryPlan", back_populates="sources")
+    situation = relationship("Situation", back_populates="check_ins")

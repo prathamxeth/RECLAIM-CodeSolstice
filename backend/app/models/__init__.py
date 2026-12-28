@@ -1,12 +1,14 @@
-from app.models.recovery import ActionItem, EmotionalCheckIn, RecoveryPlan, SourceReference
-from app.models.situation import Situation
-from app.models.user import User
+from app.models.recovery import Action, ActionEvent, CheckIn, RecoveryPlan
+from app.models.situation import Situation, SituationContext
+from app.models.user import RefreshSession, User
 
 __all__ = [
-    "ActionItem",
-    "EmotionalCheckIn",
+    "Action",
+    "ActionEvent",
+    "CheckIn",
     "RecoveryPlan",
+    "RefreshSession",
     "Situation",
-    "SourceReference",
+    "SituationContext",
     "User",
 ]
