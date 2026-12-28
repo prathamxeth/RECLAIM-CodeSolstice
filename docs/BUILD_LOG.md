@@ -33,3 +33,9 @@
 - Removed `DeterministicRecoveryAdapter`; `POST /plan` and `POST /replan` now return `503 Service Unavailable` until Pratham's AI/RAG service is connected.
 - Removed obsolete web-browser CORS defaults (`CORS_ORIGINS` empty by default, `allow_credentials=False`), added production `JWT_SECRET_KEY` startup validation and structured `500` error handling without sensitive log exposure.
 - Verified clean Alembic upgrade from scratch, `8/8` Pytest pass (including token expiration and `422` validation tests), and live PostgreSQL persistence across all core tables.
+
+## 2026-12-28 — Phase 03: Integration Readiness & Render/Neon Deployment Prep (`feature/backend` — Sumit)
+- Inspected `origin/feature/ai-rag` (`5a97d42`) and `origin/feature/frontend` (`78cc313`); retained `503` AI boundary as no live AI service is pushed yet.
+- Added root `render.yaml` and `backend/Procfile` for Render + Neon PostgreSQL deployment (`alembic upgrade head`, `uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers`, `/health`).
+- Hardened `validate_production_security()` in `backend/app/core/config.py` to enforce >=32-character non-default `JWT_SECRET_KEY` in production.
+- Added `backend/tests/test_ai_integration.py` and `backend/tests/test_phase3_readiness.py`; verified `14/14` Pytest tests passing and `/openapi.json` (`15` paths).

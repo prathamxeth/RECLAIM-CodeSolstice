@@ -44,3 +44,12 @@
   - Verified clean `alembic downgrade base` and `alembic upgrade head` (`d45cbc638d53`) creating the 8 normalized tables in `reclaim_db`.
   - Ran `.\.venv\Scripts\pytest.exe -v` (`8 passed`) covering auth/refresh rotation/reuse detection/expiration, profile CRUD, situations/context CRUD, manual actions & `action_events`, check-ins, dashboard metrics, `503` AI boundary, connected replan completed-action preservation, cross-user isolation, `422` invalid input handling, and OpenAPI docs.
   - Verified live Uvicorn (`--host 0.0.0.0 --port 8000`) + PostgreSQL persistence directly in `reclaim_db` across `users`, `situations`, `situation_context`, `recovery_plans`, `actions`, and `check_ins`, plus `503` on `/plan` and `204` cascade deletion.
+
+## Phase 03 — Integration Readiness & Render/Neon Deployment Prep (`feature/backend`, 2026-12-28)
+- **AI Assistant Used:** Antigravity assisted Sumit with Render/Neon deployment configuration (`render.yaml`, `backend/Procfile`), production `JWT_SECRET_KEY` length validation, AI HTTP adapter smoke tests, Expo E2E flow tests, and documentation updates.
+- **Teammate Branch Status:** `origin/feature/ai-rag` remains at `5a97d42`, so the explicit `503 Service Unavailable` (`ai_service_unavailable`) boundary remains active when `AI_SERVICE_URL` is unset or unreachable.
+- **Verification Performed:**
+  - Verified `AI_SERVICE_URL` dispatch to `POST /plan` and `POST /replan` with timeout handling and `503` fallback on timeout/upstream `502` via mocked `httpx.post` tests (`test_ai_integration.py`).
+  - Verified Neon/Render SSL URL normalization, `APP_ENV=production` weak-secret rejection, log privacy (no secrets or situation descriptions logged), and Expo E2E smoke flow (`test_phase3_readiness.py`).
+  - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `14 passed`.
+  - Verified live `/openapi.json` export (`0.3.0`, `15` paths).
