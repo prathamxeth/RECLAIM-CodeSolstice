@@ -159,7 +159,10 @@ export default function AnalysisPage() {
 
         {/* Animated Pixel-Cross Matrix */}
         <div className="my-8 sm:my-10">
-          <AnalysisPixelMatrix stage={stage} isIndeterminate={loading} />
+          <AnalysisPixelMatrix
+            stage={stage === "organizing" ? "planning" : stage}
+            isIndeterminate={loading}
+          />
         </div>
 
         {/* Segmented Progress Indicator */}

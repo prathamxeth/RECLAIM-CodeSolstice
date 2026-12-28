@@ -1,23 +1,50 @@
 import json
-from fastapi import APIRouter, HTTPException
+import os
+from typing import Any
+from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.ai.rag.pipeline import run_rag_stream
 
-router = APIRouter(prefix="/api/v1/ai", tags=["ai-rag"])
+router = APIRouter(tags=["ai-rag"])
 
 
 class AnalyzeRequest(BaseModel):
     situation: str = Field(..., min_length=3, max_length=2000)
 
 
-@router.get("/health")
+class PlanAdapterRequest(BaseModel):
+    situation: str = Field(..., min_length=1, max_length=4000)
+    context: dict[str, Any] | None = None
+    additional_notes: str | None = None
+
+
+class ReplanAdapterRequest(PlanAdapterRequest):
+    completed_actions: list[str] = Field(default_factory=list)
+    reason: str | None = None
+    new_constraints: str | None = None
+
+
+def _verify_service_key(x_api_key: str | None, authorization: str | None) -> None:
+    expected = os.getenv("AI_SERVICE_API_KEY", "").strip()
+    if not expected:
+        return
+    bearer = (
+        authorization.removeprefix("Bearer ").strip()
+        if authorization and authorization.startswith("Bearer ")
+        else None
+    )
+    if x_api_key != expected and bearer != expected:
+        raise HTTPException(status_code=401, detail="Invalid AI service key")
+
+
+@router.get("/api/v1/ai/health")
 def ai_health() -> dict[str, str]:
     return {"status": "ok", "service": "reclaim-ai-rag"}
 
 
-@router.post("/analyze")
+@router.post("/api/v1/ai/analyze")
 async def analyze_once(payload: AnalyzeRequest) -> dict:
     final_event: dict | None = None
     async for event in run_rag_stream(payload.situation):
@@ -33,10 +60,40 @@ async def analyze_once(payload: AnalyzeRequest) -> dict:
     return final_event["plan"]
 
 
-@router.post("/analyze/stream")
+@router.post("/api/v1/ai/analyze/stream")
 async def analyze_stream(payload: AnalyzeRequest) -> StreamingResponse:
     async def event_generator():
         async for event in run_rag_stream(payload.situation):
             yield f"data: {json.dumps(event)}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
+
+
+@router.post("/plan")
+async def plan_adapter(
+    payload: PlanAdapterRequest,
+    x_api_key: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
+) -> dict:
+    _verify_service_key(x_api_key, authorization)
+    query = payload.situation
+    if payload.additional_notes:
+        query = f"{query}\nNotes: {payload.additional_notes}"
+    return await analyze_once(AnalyzeRequest(situation=query))
+
+
+@router.post("/replan")
+async def replan_adapter(
+    payload: ReplanAdapterRequest,
+    x_api_key: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
+) -> dict:
+    _verify_service_key(x_api_key, authorization)
+    parts = [payload.situation]
+    if payload.reason:
+        parts.append(f"Reason: {payload.reason}")
+    if payload.new_constraints:
+        parts.append(f"Constraints: {payload.new_constraints}")
+    if payload.completed_actions:
+        parts.append(f"Already completed: {', '.join(payload.completed_actions)}")
+    return await analyze_once(AnalyzeRequest(situation="\n".join(parts)))

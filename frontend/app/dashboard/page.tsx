@@ -38,9 +38,7 @@ export default function DashboardPage() {
       }
       setPlans(collected);
 
-      const apiBase =
-        process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-      fetch(`${apiBase}/api/v1/situations`)
+      fetch("/api/proxy/situations")
         .then((res) => {
           if (!res.ok) throw new Error("Unavailable");
           return res.json();
