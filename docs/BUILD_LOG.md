@@ -22,3 +22,8 @@
 - Removed superseded `frontend/lib/api/` placeholder and implemented `frontend/constants/api.ts`, `frontend/types/api.ts`, and `frontend/services/{api,auth,situations,recovery,checkins,dashboard}.ts` aligned with Sumit's FastAPI `/api/v1` schemas.
 - Implemented `ExpoSecureStoreLike` adapter pattern (no `localStorage`, cookies, or `AsyncStorage`), single-flight 401 refresh, request cancellation, idempotent-only retries, concurrent `GET` deduplication, optimistic action update rollback, and sanitized dev logging.
 - Verified `npx tsc --noEmit`, `npm run lint`, and backend `pytest -v` (8/8 passed).
+
+## 2026-12-28 — Phase 03: Gemini API Connector & Fallback Layer (`feature/api-integration`)
+- Extended `backend/app/integrations/config.py` for Gemini model/temperature/base URL and `LLM_API_KEY` / `GEMINI_API_KEY` alias support.
+- Implemented `backend/app/integrations/llm_provider.py` (`BaseLLMProvider`, `GeminiLLMProvider`, `get_llm_provider`, `generate_with_fallback`) with structured JSON parsing, Pydantic validation, retry on `429`/`5xx`/timeouts, and deterministic fallback support.
+- Added `httpx.MockTransport` unit tests in `backend/tests/test_integrations.py` and verified `pytest -v` (`12 passed`).

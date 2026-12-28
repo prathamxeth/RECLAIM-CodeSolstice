@@ -14,3 +14,8 @@
 - An AI coding assistant (Antigravity / Gemini Hydrogen (Medium)) was used by Ayush to inspect Sumit's backend schemas on `origin/feature/backend` and implement the platform-independent TypeScript API client (`frontend/constants/api.ts`, `frontend/types/api.ts`, `frontend/services/*.ts`).
 - No Expo package or `expo-secure-store` dependency was added yet because `origin/feature/frontend` has not yet pushed the Expo migration; `auth.ts` exposes an `ExpoSecureStoreLike` adapter interface for drop-in integration.
 - Verified locally via `npx tsc --noEmit`, `npm run lint`, and `pytest -v` (8 passed). Live Expo device/emulator testing (`npx expo-doctor`) and end-to-end auth/recovery flows against Sumit's DB-backed endpoints remain pending Expo migration and backend branch merge.
+
+## Phase 03 — Gemini API Connector (`feature/api-integration`, 2026-12-28)
+- An AI coding assistant (Antigravity / Gemini Hydrogen (Medium)) was used by Ayush to implement `backend/app/integrations/llm_provider.py` (`GeminiLLMProvider`, `generate_with_fallback`) and unit tests in `backend/tests/test_integrations.py`.
+- The connector targets the Google Gemini REST API (`generativelanguage.googleapis.com`) via `httpx` without adding extra SDK dependencies.
+- Verified locally via `pytest -v` (`12 passed`) using `httpx.MockTransport`; live Gemini API calls require `GEMINI_API_KEY` / `LLM_API_KEY` in `backend/.env` at runtime.

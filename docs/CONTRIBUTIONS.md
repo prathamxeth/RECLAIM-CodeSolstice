@@ -22,3 +22,9 @@
     - `frontend/services/api.ts`: Native `fetch` client with `AbortController` timeouts, external `AbortSignal` cancellation, Bearer auth injection, single-flight 401 refresh lock, safe idempotent `GET`-only retries, concurrent `GET` deduplication, offline fast-fail, and dev-only sanitized logging.
     - `frontend/services/auth.ts`: `SecureTokenStorage` + `createExpoSecureStoreAdapter` for `expo-secure-store`, in-memory access token management, session restoration, `handleAppResume()`, logout, and account lifecycle functions.
     - `frontend/services/situations.ts`, `recovery.ts`, `checkins.ts`, `dashboard.ts`: Typed domain services including `updateActionStatusOptimistic()` rollback support.
+
+## Phase 03 — Gemini API Connector & Fallback Layer (`feature/api-integration`)
+- **Ayush (APIs & Integration):**
+  - Extended `backend/app/integrations/config.py` with `llm_model`, `llm_base_url`, `llm_temperature`, and `LLM_API_KEY` / `GEMINI_API_KEY` `SecretStr` support.
+  - Implemented `backend/app/integrations/llm_provider.py` (`BaseLLMProvider`, `GeminiLLMProvider`, `LLMResult`, `get_llm_provider()`, `generate_with_fallback()`) using `httpx` REST calls (`x-goog-api-key` header), structured JSON validation, transient `429`/`5xx`/timeout retries, and deterministic fallback handling.
+  - Added 4 Gemini connector unit tests in `backend/tests/test_integrations.py` using `httpx.MockTransport` (`12 passed` total).

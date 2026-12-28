@@ -6,8 +6,12 @@ from pydantic import BaseModel
 from app.integrations import (
     ExternalAPIConnector,
     ExternalServiceError,
+    GeminiLLMProvider,
+    IntegrationConfigError,
     IntegrationSettings,
     IntegrationTimeoutError,
+    generate_with_fallback,
+    get_llm_provider,
 )
 from app.main import app
 
@@ -18,6 +22,11 @@ class _SamplePayload(BaseModel):
 
 class _SampleResponse(BaseModel):
     ok: bool
+
+
+class _ChecklistPreview(BaseModel):
+    summary: str
+    steps: list[str]
 
 
 def test_integration_settings_masks_secret_key() -> None:
@@ -95,3 +104,109 @@ def test_swagger_docs_endpoint_available() -> None:
     client = TestClient(app)
     response = client.get("/docs")
     assert response.status_code == 200
+
+
+def test_gemini_provider_structured_success() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v1beta/models/gemini-2.5-flash:generateContent"
+        assert request.headers.get("x-goog-api-key") == "test-gemini-key"
+        assert "test-gemini-key" not in str(request.url)
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {
+                                    "text": '{"summary": "Check cloud backups first.", "steps": ["Open Google Drive", "Check email attachments"]}'
+                                }
+                            ]
+                        }
+                    }
+                ]
+            },
+        )
+
+    settings = IntegrationSettings(
+        llm_provider="gemini",
+        llm_api_key="test-gemini-key",
+        api_max_retries=0,
+    )
+    provider = get_llm_provider(settings, transport=httpx.MockTransport(handler))
+    assert isinstance(provider, GeminiLLMProvider)
+    result = provider.generate_structured(
+        system_prompt="Return JSON checklist.",
+        user_prompt="My laptop crashed.",
+        response_schema=_ChecklistPreview,
+    )
+    assert result.used_fallback is False
+    assert result.provider == "gemini"
+    assert result.parsed_json == {
+        "summary": "Check cloud backups first.",
+        "steps": ["Open Google Drive", "Check email attachments"],
+    }
+
+
+def test_gemini_provider_missing_key_raises_config_error() -> None:
+    settings = IntegrationSettings(llm_provider="gemini", llm_api_key=None)
+    with pytest.raises(IntegrationConfigError):
+        get_llm_provider(settings)
+
+
+def test_gemini_provider_retries_on_rate_limit_and_falls_back() -> None:
+    attempts = 0
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        attempts += 1
+        return httpx.Response(429, json={"error": {"message": "Rate limited"}})
+
+    settings = IntegrationSettings(
+        llm_provider="gemini",
+        llm_api_key="test-gemini-key",
+        api_max_retries=1,
+    )
+    result = generate_with_fallback(
+        system_prompt="Return JSON.",
+        user_prompt="Laptop crashed.",
+        response_schema=_ChecklistPreview,
+        settings=settings,
+        transport=httpx.MockTransport(handler),
+        fallback_builder=lambda code: {
+            "summary": f"Fallback ({code})",
+            "steps": ["Check another device"],
+        },
+    )
+    assert attempts == 2
+    assert result.used_fallback is True
+    assert result.parsed_json == {
+        "summary": "Fallback (EXTERNAL_SERVICE_ERROR)",
+        "steps": ["Check another device"],
+    }
+
+
+def test_gemini_provider_malformed_json_triggers_fallback() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": "not-json"}]}}]},
+        )
+
+    settings = IntegrationSettings(
+        llm_provider="gemini",
+        llm_api_key="test-gemini-key",
+        api_max_retries=0,
+    )
+    result = generate_with_fallback(
+        system_prompt="Return JSON.",
+        user_prompt="Job loss.",
+        settings=settings,
+        transport=httpx.MockTransport(handler),
+        fallback_builder=lambda code: {"summary": "Safe fallback", "code": code},
+    )
+    assert result.used_fallback is True
+    assert result.parsed_json == {
+        "summary": "Safe fallback",
+        "code": "EXTERNAL_SERVICE_ERROR",
+    }

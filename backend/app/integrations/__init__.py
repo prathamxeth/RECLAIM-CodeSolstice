@@ -8,16 +8,28 @@ from app.integrations.errors import (
     IntegrationTimeoutError,
 )
 from app.integrations.http_client import ExternalAPIConnector
+from app.integrations.llm_provider import (
+    BaseLLMProvider,
+    GeminiLLMProvider,
+    LLMResult,
+    generate_with_fallback,
+    get_llm_provider,
+)
 from app.integrations.schemas import ConnectorStatus, IntegrationErrorResponse
 
 __all__ = [
+    "BaseLLMProvider",
     "ConnectorStatus",
     "ExternalAPIConnector",
     "ExternalServiceError",
+    "GeminiLLMProvider",
     "IntegrationConfigError",
     "IntegrationError",
     "IntegrationErrorResponse",
     "IntegrationSettings",
     "IntegrationTimeoutError",
+    "LLMResult",
+    "generate_with_fallback",
     "get_integration_settings",
+    "get_llm_provider",
 ]
