@@ -24,3 +24,4 @@
   - Implemented short-lived JWT access tokens + rotating revocable `refresh_sessions` (`/api/v1/auth/register`, `/login`, `/refresh`, `/logout`) and user profile CRUD (`/api/v1/users/me`).
   - Implemented `/api/v1/situations`, `/context`, `/plan`, `/replan` (preserving completed actions), `/actions` (manual creation, reopening, `action_events` audit log), `/check-ins`, and `/api/v1/dashboard` progress calculations.
   - Replaced mock plan generation with explicit `503 Service Unavailable` boundary (`RecoveryAIService` hook in `app/services/ai_service.py`) until Pratham's AI/RAG service is connected.
+  - Removed obsolete web CORS defaults, added production secret validation and structured `500` handling, and verified `8/8` Pytest tests plus live PostgreSQL persistence.

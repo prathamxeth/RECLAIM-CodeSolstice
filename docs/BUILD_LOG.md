@@ -25,9 +25,11 @@
 - Added deterministic recovery adapter (`DeterministicRecoveryAdapter`) with non-diagnostic safety disclaimers and `backend/scripts/seed_demo.py` seeding `demo@reclaim.app` with `laptop-crash` and `job-loss` scenarios.
 - Added Pytest fixtures and tests (`test_auth.py`, `test_recovery_flow.py`); verified `6 passed` and live FastAPI + PostgreSQL responses.
 
+
 ## 2026-12-28 — Phase 02 Refactor: Expo/Native 8-Table Schema, Refresh Auth, and `503` AI Boundary (`feature/backend` — Sumit)
 - Replaced earlier Phase 02 schema with 8 normalized PostgreSQL tables (`users`, `refresh_sessions`, `situations`, `situation_context`, `recovery_plans`, `actions`, `action_events`, `check_ins`) under clean Alembic migration `d45cbc638d53`.
 - Implemented native Bearer JWT + rotating `refresh_sessions` auth (`/register`, `/login`, `/refresh`, `/logout`) and `/api/v1/users/me` (GET/PATCH/DELETE).
 - Implemented `/api/v1/situations`, `/context`, `/plan`, `/replan`, `/actions`, `/check-ins`, and `/api/v1/dashboard` with strict cross-user ownership checks and Render/Neon PostgreSQL URL normalization.
 - Removed `DeterministicRecoveryAdapter`; `POST /plan` and `POST /replan` now return `503 Service Unavailable` until Pratham's AI/RAG service is connected.
-- Verified clean Alembic upgrade from scratch, `6/6` Pytest pass, and live PostgreSQL smoke test.
+- Removed obsolete web-browser CORS defaults (`CORS_ORIGINS` empty by default, `allow_credentials=False`), added production `JWT_SECRET_KEY` startup validation and structured `500` error handling without sensitive log exposure.
+- Verified clean Alembic upgrade from scratch, `8/8` Pytest pass (including token expiration and `422` validation tests), and live PostgreSQL persistence across all core tables.

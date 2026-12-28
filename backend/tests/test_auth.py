@@ -1,4 +1,11 @@
+from datetime import timedelta
+
 from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.security import create_access_token, hash_refresh_token, utcnow
+from app.models.user import RefreshSession
 
 
 def test_register_login_refresh_rotation_and_logout(client: TestClient) -> None:
@@ -112,3 +119,46 @@ def test_user_profile_crud_and_token_requirements(client: TestClient) -> None:
     deleted = client.delete("/api/v1/users/me", headers=headers)
     assert deleted.status_code == 204
     assert client.get("/api/v1/users/me", headers=headers).status_code == 401
+
+
+def test_expired_access_and_refresh_tokens_are_rejected(
+    client: TestClient, db_session: Session
+) -> None:
+    reg = client.post(
+        "/api/v1/auth/register",
+        json={
+            "name": "Expiry User",
+            "email": "expiry@reclaim.app",
+            "password": "password123",
+        },
+    )
+    assert reg.status_code == 201
+    user_id = reg.json()["user"]["id"]
+    refresh_token = reg.json()["refresh_token"]
+
+    expired_access = create_access_token(
+        subject=user_id,
+        expires_delta=timedelta(seconds=-10),
+    )
+    assert (
+        client.get(
+            "/api/v1/users/me",
+            headers={"Authorization": f"Bearer {expired_access}"},
+        ).status_code
+        == 401
+    )
+
+    session = db_session.scalar(
+        select(RefreshSession).where(
+            RefreshSession.token_hash == hash_refresh_token(refresh_token)
+        )
+    )
+    assert session is not None
+    session.expires_at = utcnow() - timedelta(minutes=5)
+    db_session.commit()
+
+    refresh_res = client.post(
+        "/api/v1/auth/refresh",
+        json={"refresh_token": refresh_token},
+    )
+    assert refresh_res.status_code == 401

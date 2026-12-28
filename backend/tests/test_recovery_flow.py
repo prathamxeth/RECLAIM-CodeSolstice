@@ -272,3 +272,60 @@ def test_cross_user_isolation_and_openapi_docs(client: TestClient) -> None:
         "/api/v1/dashboard",
     ]:
         assert expected in paths
+
+
+def test_invalid_request_handling_returns_422(client: TestClient) -> None:
+    bad_reg = client.post(
+        "/api/v1/auth/register",
+        json={"name": "Bad", "email": "not-an-email", "password": "123"},
+    )
+    assert bad_reg.status_code == 422
+
+    headers = _register_headers(client, "invalid@reclaim.app", "Valid User")
+
+    assert (
+        client.get("/api/v1/situations/not-a-uuid", headers=headers).status_code == 422
+    )
+    assert (
+        client.post(
+            "/api/v1/situations",
+            headers=headers,
+            json={"title": "", "description": "x", "category": "tech", "urgency": "high"},
+        ).status_code
+        == 422
+    )
+
+    sit_id = client.post(
+        "/api/v1/situations",
+        headers=headers,
+        json={
+            "title": "Valid",
+            "description": "Valid situation",
+            "category": "tech",
+            "urgency": "high",
+        },
+    ).json()["id"]
+
+    assert (
+        client.patch(
+            f"/api/v1/situations/{sit_id}",
+            headers=headers,
+            json={"status": "invalid_status"},
+        ).status_code
+        == 422
+    )
+
+    action_id = client.post(
+        f"/api/v1/situations/{sit_id}/actions",
+        headers=headers,
+        json={"title": "Step"},
+    ).json()["id"]
+
+    assert (
+        client.patch(
+            f"/api/v1/actions/{action_id}",
+            headers=headers,
+            json={"status": "nonexistent_status"},
+        ).status_code
+        == 422
+    )

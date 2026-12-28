@@ -42,5 +42,5 @@
 - **Runtime AI / RAG Status:** Removed deterministic mock plan generation. `POST /api/v1/situations/{id}/plan` and `POST /api/v1/situations/{id}/replan` return `503 Service Unavailable` (`ai_service_unavailable`) unless Pratham's AI service is configured via `AI_SERVICE_URL` or `get_ai_service()`.
 - **Verification Performed:**
   - Verified clean `alembic downgrade base` and `alembic upgrade head` (`d45cbc638d53`) creating the 8 normalized tables in `reclaim_db`.
-  - Ran `.\.venv\Scripts\pytest.exe -v` (`6 passed`) covering auth/refresh rotation/reuse detection, profile CRUD, situations/context CRUD, manual actions & `action_events`, check-ins, dashboard metrics, `503` AI boundary, connected replan completed-action preservation, cross-user isolation, and OpenAPI docs.
-  - Verified live Uvicorn + PostgreSQL smoke flow (`register` -> `refresh` -> `situations` -> `503` on `/plan` -> manual `actions` -> `dashboard` -> `DELETE /api/v1/users/me`).
+  - Ran `.\.venv\Scripts\pytest.exe -v` (`8 passed`) covering auth/refresh rotation/reuse detection/expiration, profile CRUD, situations/context CRUD, manual actions & `action_events`, check-ins, dashboard metrics, `503` AI boundary, connected replan completed-action preservation, cross-user isolation, `422` invalid input handling, and OpenAPI docs.
+  - Verified live Uvicorn (`--host 0.0.0.0 --port 8000`) + PostgreSQL persistence directly in `reclaim_db` across `users`, `situations`, `situation_context`, `recovery_plans`, `actions`, and `check_ins`, plus `503` on `/plan` and `204` cascade deletion.
