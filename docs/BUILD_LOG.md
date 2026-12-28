@@ -62,3 +62,7 @@
 ## 2026-12-29 — Full-Stack BFF Integration (`integration/pwa-fullstack`)
 - Merged `origin/feature/backend` (`e5a2a9e`) into `integration/pwa-fullstack`.
 - Added Next.js BFF auth & proxy routes and `/login` screen; verified `npm run lint`, `npx tsc --noEmit`, `npm run build`, and live Render `/health` + `/openapi.json`.
+
+## 2026-12-29 — Phase 06: RECLAIM RAG Pipeline & SSE Events
+- Built curated India-relevant knowledge base (`knowledge/raw/`) and modular RAG pipeline (`backend/app/ai/`).
+- Added `/api/v1/ai/{health,analyze,analyze/stream}` and updated `AnalysisPixelMatrix.tsx` to 7×7 prototype patterns.
