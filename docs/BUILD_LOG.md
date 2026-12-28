@@ -44,3 +44,8 @@
 - Inspected `origin/integration/pwa-fullstack` (`14947fc`) to confirm Next.js BFF auth cookie handling and server-to-server `Authorization: Bearer` proxying to FastAPI `/api/v1/*`.
 - Removed obsolete Expo/native wording from `backend/.env.example`, `backend/app/models/user.py`, `backend/app/schemas/auth.py`, `backend/tests/test_auth.py`, and `backend/tests/test_phase3_readiness.py` while documenting `CORS_ORIGINS` for direct web requests.
 - Preserved all 8 normalized tables (`d45cbc638d53`), rotating refresh sessions, `503` AI boundary, and Render/Neon deployment configs (`render.yaml`, `backend/Procfile`); verified `15/15` Pytest tests passing.
+
+## 2026-12-29 — PWA/BFF Contract Audit & AI HTTP Spec (`feature/backend` — Sumit)
+- Audited `origin/integration/pwa-fullstack` (`14947fc`) against live Render OpenAPI: updated `UserRegister` (`full_name` alias + optional fallback) and `SituationCreate` (`category="general"`, `urgency="medium"` defaults) to match `frontend/app/login/page.tsx` and `frontend/lib/recoveryApi.ts`.
+- Documented `AI_SERVICE_URL` HTTP contract (`POST /plan`, `POST /replan`, timeout, `503` error schema) and added optional `AI_SERVICE_API_KEY` Bearer auth support in `backend/app/services/ai_service.py`, `backend/app/core/config.py`, `backend/.env.example`, and `render.yaml`.
+- Verified `17/17` Pytest tests passing and live Render `/health` + `/openapi.json` (`15` paths).

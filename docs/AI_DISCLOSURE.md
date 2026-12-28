@@ -59,3 +59,9 @@
 - **Verification Performed:**
   - Verified zero remaining Expo/native assumptions in `backend/` and `render.yaml`.
   - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `15 passed` (including `test_bff_end_to_end_smoke_flow_and_log_privacy` and `test_bff_proxy_refresh_flow_and_cors_configuration`).
+
+## PWA/BFF Contract Audit & AI Integration Spec (`feature/backend`, 2026-12-29)
+- **AI Assistant Used:** Antigravity assisted Sumit with auditing `origin/integration/pwa-fullstack` (`14947fc`) against live Render OpenAPI, updating `UserRegister` and `SituationCreate` compatibility for Next.js BFF callers, adding optional `AI_SERVICE_API_KEY` header support, documenting the `AI_SERVICE_URL` HTTP contract in `backend/app/services/ai_service.py`, and expanding Pytest verification.
+- **Verification Performed:**
+  - Verified live Render `https://reclaim-codesolstice.onrender.com/health` (`ok`, `production`) and `/openapi.json` (`0.3.0`, `15` paths).
+  - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `17 passed` (including `full_name`/optional registration, minimal situation intake, and `AI_SERVICE_API_KEY` Bearer header dispatch).

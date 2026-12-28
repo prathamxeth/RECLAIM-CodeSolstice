@@ -20,8 +20,8 @@ def test_ai_service_url_dispatches_plan_and_replan_with_timeout(
 ) -> None:
     calls: list[dict[str, object]] = []
 
-    def _fake_post(url: str, json: dict, timeout: float) -> httpx.Response:
-        calls.append({"url": url, "json": json, "timeout": timeout})
+    def _fake_post(url: str, json: dict, timeout: float, headers: dict | None = None) -> httpx.Response:
+        calls.append({"url": url, "json": json, "timeout": timeout, "headers": headers or {}})
         request = httpx.Request("POST", url)
         if url.endswith("/plan"):
             return httpx.Response(
@@ -62,6 +62,7 @@ def test_ai_service_url_dispatches_plan_and_replan_with_timeout(
         )
 
     monkeypatch.setenv("AI_SERVICE_URL", "https://ai.reclaim.internal")
+    monkeypatch.setenv("AI_SERVICE_API_KEY", "test-ai-key-123")
     monkeypatch.setenv("AI_SERVICE_TIMEOUT_SECONDS", "12.5")
     get_settings.cache_clear()
     monkeypatch.setattr(httpx, "post", _fake_post)
@@ -86,6 +87,7 @@ def test_ai_service_url_dispatches_plan_and_replan_with_timeout(
         assert len(v1["actions"]) == 2
         assert calls[0]["url"] == "https://ai.reclaim.internal/plan"
         assert calls[0]["timeout"] == 12.5
+        assert calls[0]["headers"]["Authorization"] == "Bearer test-ai-key-123"
 
         # Complete first action before replanning
         first_id = v1["actions"][0]["id"]
@@ -124,7 +126,7 @@ def test_ai_service_timeout_or_upstream_error_returns_503(
     monkeypatch: pytest.MonkeyPatch,
     exc_or_status: object,
 ) -> None:
-    def _failing_post(url: str, json: dict, timeout: float) -> httpx.Response:
+    def _failing_post(url: str, json: dict, timeout: float, headers: dict | None = None) -> httpx.Response:
         if isinstance(exc_or_status, Exception):
             raise exc_or_status
         return httpx.Response(int(exc_or_status), request=httpx.Request("POST", url))
