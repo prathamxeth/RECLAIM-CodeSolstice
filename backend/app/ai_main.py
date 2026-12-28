@@ -1,5 +1,13 @@
+import logging
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from app.api.ai_rag import router as ai_rag_router
+
+load_dotenv()
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+)
 
 app = FastAPI(
     title="RECLAIM — AI/RAG Service",

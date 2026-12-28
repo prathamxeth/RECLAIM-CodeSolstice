@@ -1,7 +1,11 @@
+import logging
 from collections.abc import AsyncIterator
+import httpx
 from app.ai.guardrails.validator import validate_citations
 from app.ai.providers.gemini import generate_structured_plan
 from app.ai.retrieval.hybrid import retrieve_relevant_chunks
+
+logger = logging.getLogger(__name__)
 
 
 async def run_rag_stream(situation: str) -> AsyncIterator[dict]:
@@ -28,7 +32,14 @@ async def run_rag_stream(situation: str) -> AsyncIterator[dict]:
         raw_plan = await generate_structured_plan(situation, context_blocks)
         validated = validate_citations(raw_plan, chunks)
         yield {"stage": "ready", "plan": validated}
-    except Exception:
+    except httpx.HTTPStatusError as exc:
+        logger.warning("RAG generation failed with upstream HTTP %s", exc.response.status_code)
+        yield {
+            "stage": "unavailable",
+            "message": "AI generation service is currently unavailable.",
+        }
+    except Exception as exc:
+        logger.warning("RAG generation failed: %s", type(exc).__name__)
         yield {
             "stage": "unavailable",
             "message": "AI generation service is currently unavailable.",

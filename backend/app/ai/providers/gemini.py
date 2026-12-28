@@ -1,6 +1,9 @@
 import json
+import logging
 import os
 import httpx
+
+logger = logging.getLogger(__name__)
 
 
 async def generate_structured_plan(
@@ -12,8 +15,9 @@ async def generate_structured_plan(
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY is not configured")
 
-    model = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+    timeout_s = float(os.getenv("GEMINI_TIMEOUT_SECONDS", "25.0"))
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
     prompt = (
         "You are RECLAIM, a calm crisis-recovery assistant. "
@@ -28,10 +32,18 @@ async def generate_structured_plan(
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0.2},
     }
 
-    async with httpx.AsyncClient(timeout=20.0) as client:
-        res = await client.post(url, json=payload)
+    async with httpx.AsyncClient(timeout=timeout_s) as client:
+        res = await client.post(
+            url,
+            headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+            json=payload,
+        )
+        if res.status_code >= 400:
+            logger.error("Gemini API error: status=%s model=%s", res.status_code, model)
         res.raise_for_status()
         data = res.json()
 
-    text = data["candidates"][0]["content"]["parts"][0]["text"]
+    text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+    if text.startswith("```"):
+        text = text.strip("`").removeprefix("json").strip()
     return json.loads(text)

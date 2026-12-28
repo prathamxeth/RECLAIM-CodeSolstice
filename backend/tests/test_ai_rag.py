@@ -36,3 +36,43 @@ def test_citation_validator_strips_fabricated_urls() -> None:
     validated = validate_citations(raw_plan, chunks)
     assert len(validated["actions"][0]["sources"]) == 1
     assert validated["actions"][1]["sources"] == []
+
+
+def test_analyze_endpoint_with_mocked_gemini_success(monkeypatch) -> None:
+    from fastapi.testclient import TestClient
+    from app.ai_main import app
+
+    async def fake_generate(situation: str, context_blocks: list[str]) -> dict:
+        return {
+            "title": "Lost Phone Recovery",
+            "summary": "Lock SIM and block IMEI.",
+            "actions": [
+                {
+                    "title": "Block IMEI on CEIR",
+                    "explanation": "Prevent handset misuse.",
+                    "source_url": "https://ceir.sancharsaathi.gov.in/",
+                }
+            ],
+        }
+
+    monkeypatch.setattr("app.ai.rag.pipeline.generate_structured_plan", fake_generate)
+    client = TestClient(app)
+    res = client.post("/plan", json={"situation": "I lost my phone"})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["title"] == "Lost Phone Recovery"
+    assert len(body["actions"]) == 1
+    assert body["actions"][0]["sources"][0]["url"] == "https://ceir.sancharsaathi.gov.in/"
+
+
+def test_analyze_endpoint_returns_503_on_provider_failure(monkeypatch) -> None:
+    from fastapi.testclient import TestClient
+    from app.ai_main import app
+
+    async def failing_generate(situation: str, context_blocks: list[str]) -> dict:
+        raise RuntimeError("GEMINI_API_KEY is not configured")
+
+    monkeypatch.setattr("app.ai.rag.pipeline.generate_structured_plan", failing_generate)
+    client = TestClient(app)
+    res = client.post("/plan", json={"situation": "I lost my phone"})
+    assert res.status_code == 503
