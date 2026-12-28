@@ -3,7 +3,8 @@
 ## Phase 01 — Project Foundation (2026-12-28)
 - An AI coding assistant (Antigravity / Gemini Hydrogen (Low)) was used to scaffold the repository structure, configuration files, FastAPI health endpoint, CI workflow, and initial documentation templates.
 - No LLM provider or RAG pipeline has been integrated into the application runtime yet.
-## Phase 02 — Frontend Foundation & Design System (2026-12-28)
-- An AI coding assistant (Antigravity / Gemini Hydrogen (Low)) was used to implement the Neo-Retro Editorial design system, responsive `AppShell` and `RetroWindow` components, landing page (`/`), crisis-intake page (`/intake`), and PWA manifest/icons (`icon.svg`, `icon-192.png`, `icon-512.png`).
+## Phase 02A–02K — Native Expo React Native Migration & Motion System (2026-12-28)
+- Migrated `frontend/` from Next.js/PWA to native-first Expo React Native (SDK 58) with Expo Router and TypeScript.
+- Motion reference: *"Notes app onboarding whose mascot shrinks into the header"*, designed by Nikk Badlani (`@nikkbadlani` on X), found on `movin.design` (`https://movin.design/video/notes-app-with-orange-mascot/`). Note: External movin.design URLs were not directly fetched in the sandbox; motion timings, easings, and choreography were implemented from the provided specification.
+- An AI coding assistant (Antigravity / Gemini Hydrogen (Low)) was used to generate the `ReclaimMascot` SVG/Reanimated component, `onboarding.tsx` motion choreography, `home.tsx` recovery dashboard, `ChecklistItemRow.tsx`, `recoveryStorage.ts`, and branding PNGs.
 - No LLM provider, RAG pipeline, or backend API calls were integrated in this phase.
-- All code was verified via `npm run lint`, `npx tsc --noEmit`, `npm run build`, and live browser inspection on desktop (1280px) and mobile (360px).

@@ -16,3 +16,10 @@
 - Built the landing page (`/`) and crisis-intake page (`/intake`) with local intake-state behavior.
 - Updated `frontend/app/manifest.ts` and generated `icon.svg`, `icon-192.png`, and `icon-512.png` for PWA installability.
 - Verified `npm run lint`, `npx tsc --noEmit`, `npm run build`, and live browser rendering on desktop and 360px mobile.
+
+## 2026-12-28 — Phase 02A–02K: Expo React Native Migration & Motion System
+- Created `pre-expo-migration` Git checkpoint tag and migrated `frontend/` from Next.js/PWA to Expo React Native (SDK 58) with Expo Router and strict TypeScript.
+- Implemented dark-mode-first design tokens (`constants/theme.ts`) and centralized Reanimated motion config (`constants/motion.ts`).
+- Built original vector `ReclaimMascot` (`components/onboarding/ReclaimMascot.tsx`) and animated welcome flow (`app/onboarding.tsx`) with measured layout-coordinate transformation.
+- Built native recovery dashboard (`app/home.tsx`), reversible `ChecklistItemRow` (`components/ChecklistItemRow.tsx`), and `expo-secure-store` persistence (`services/recoveryStorage.ts`).
+- Verified `npx tsc --noEmit`, `npm run lint`, `npx expo install --check`, and `npx expo-doctor` (20/20 checks passed).

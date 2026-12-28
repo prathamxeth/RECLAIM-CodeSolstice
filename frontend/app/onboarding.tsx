@@ -36,8 +36,8 @@ export default function OnboardingScreen() {
   const { width, height } = useWindowDimensions();
   const [isTransitioning, setIsTransitioning] = useState(false);
 
-  const mascotRef = useRef<View>(null);
-  const targetAnchorRef = useRef<View>(null);
+  const mascotRef = useRef<React.ComponentRef<typeof View>>(null);
+  const targetAnchorRef = useRef<React.ComponentRef<typeof View>>(null);
 
   const mascotTranslateY = useSharedValue(reducedMotion ? 0 : 180);
   const mascotTranslateX = useSharedValue(0);
@@ -150,8 +150,8 @@ export default function OnboardingScreen() {
     }
 
     // Measure actual native layout coordinates for continuous transformation
-    mascotRef.current?.measureInWindow((mx, my, mw, mh) => {
-      targetAnchorRef.current?.measureInWindow((tx, ty, tw, th) => {
+    mascotRef.current?.measureInWindow((mx: number, my: number, mw: number, mh: number) => {
+      targetAnchorRef.current?.measureInWindow((tx: number, ty: number, tw: number, th: number) => {
         const deltaX = tx + tw / 2 - (mx + mw / 2);
         const deltaY = ty + th / 2 - (my + mh / 2);
 

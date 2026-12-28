@@ -10,7 +10,7 @@
 - **Ayush:** APIs, external services and supporting integrations.
 
 ## Tech Stack
-- **Frontend:** Next.js (App Router), TypeScript, Tailwind CSS, ESLint, Prettier, PWA-ready architecture
+- **Frontend:** Expo React Native (SDK 58), Expo Router, TypeScript (strict), React Native Reanimated, Expo Secure Store, AsyncStorage, Lucide React Native
 - **Backend:** Python 3.12, FastAPI, Pydantic, SQLAlchemy, Alembic, Uvicorn, Pytest
 - **Database & AI:** PostgreSQL, pgvector, provider-independent LLM API architecture, modular RAG structure
 
@@ -18,4 +18,4 @@
 1. Copy `.env.example` to `.env` (and `frontend/.env.example` to `frontend/.env.local`, `backend/.env.example` to `backend/.env`).
 2. Start PostgreSQL + pgvector: `make db-up`
 3. Start backend: `make dev-backend`
-4. Start frontend: `make dev-frontend`
+4. Start Expo dev server: `make dev-frontend` (scan QR code with Expo Go or press `i` / `a` for iOS / Android)
