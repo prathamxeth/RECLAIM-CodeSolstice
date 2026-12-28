@@ -13,3 +13,9 @@
   - Configured local `.env` and `backend/.env` from `.env.example` templates (kept untracked).
   - Initialized Alembic configuration (`backend/alembic.ini`, `backend/alembic/env.py`, `backend/alembic/README`, `backend/alembic/script.py.mako`, `backend/alembic/versions/.gitkeep`) wired to `app.core.config.get_settings().database_url` with no application tables created.
   - Started PostgreSQL 16 + `pgvector` container via `docker-compose.yml` and verified database connectivity, `pgvector` (`1.0.0`), Alembic readiness, FastAPI (`/health`, `/docs`, CORS, logging), and `pytest`.
+- **Phase 02 Database Schema, JWT Auth & Core Recovery APIs (2026-12-28):**
+  - Implemented SQLAlchemy ORM models (`User`, `Situation`, `RecoveryPlan`, `ActionItem`, `EmotionalCheckIn`, `SourceReference`) and generated/applied Alembic migration `301e925645a0` (`alembic upgrade head`) in `reclaim_db`.
+  - Implemented JWT authentication (`/api/v1/auth/register`, `/login`, `/demo`, `/me`) using `PyJWT` and `bcrypt`.
+  - Implemented situation intake, contextual assessment, versioned dynamic replanning, action tracking, emotional check-in, and source reference endpoints (`/api/v1/situations`, `/api/v1/actions`) aligned with `frontend/types/recovery.ts`.
+  - Added deterministic recovery adapter interface (`app/services/recovery_ai_adapter.py`) with non-diagnostic safety metadata and `backend/scripts/seed_demo.py` (`demo@reclaim.app`).
+  - Added Pytest coverage (`backend/tests/test_auth.py`, `backend/tests/test_recovery_flow.py`, `backend/tests/conftest.py`).

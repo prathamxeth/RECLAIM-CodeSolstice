@@ -17,3 +17,10 @@
 - Enabled and verified `pgvector` (`1.0.0`) in `reclaim_db` and verified SQLAlchemy `check_database_connection()` (`True`).
 - Initialized Alembic in `backend/` (`backend/alembic.ini`, `backend/alembic/`) configured to read `settings.database_url`, and verified `alembic current` with no application tables created.
 - Verified Uvicorn FastAPI startup, `/health`, `/docs`, CORS preflight headers, console logging, and `pytest -v` (`1 passed`).
+
+## 2026-12-28 — Phase 02: Database Schema, JWT Auth, and Core Recovery APIs (`feature/backend` — Sumit)
+- Added `PyJWT`, `bcrypt`, and `email-validator` to `backend/requirements.txt` and updated `backend/.env.example`, `backend/app/core/config.py`, `backend/app/core/database.py`, and `backend/app/core/security.py`.
+- Created SQLAlchemy ORM models (`users`, `situations`, `recovery_plans`, `action_items`, `emotional_checkins`, `source_references`) and applied Alembic migration `301e925645a0` to `reclaim_db`.
+- Implemented `/api/v1/auth` (`/register`, `/login`, `/demo`, `/me`), `/api/v1/situations` (intake, list/history, detail, update, `/assess`, `/replan`, `/checkins`), and `/api/v1/actions/{action_id}`.
+- Added deterministic recovery adapter (`DeterministicRecoveryAdapter`) with non-diagnostic safety disclaimers and `backend/scripts/seed_demo.py` seeding `demo@reclaim.app` with `laptop-crash` and `job-loss` scenarios.
+- Added Pytest fixtures and tests (`test_auth.py`, `test_recovery_flow.py`); verified `6 passed` and live FastAPI + PostgreSQL responses.

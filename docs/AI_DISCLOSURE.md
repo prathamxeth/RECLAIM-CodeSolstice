@@ -17,3 +17,22 @@
   - Verified Alembic migration readiness (`alembic heads`, `alembic history`, `alembic current`) with zero application tables created.
   - Verified FastAPI server startup via Uvicorn: `GET /health` (`200 OK`), `GET /docs` (`200 OK`, Swagger UI), CORS preflight `OPTIONS /health` for `http://localhost:3000`, and structured logging output.
   - Ran `pytest -v` in `backend/`: `1 passed` (`tests/test_health.py::test_health_endpoint`).
+
+## Phase 02 — Database Schema, JWT Auth & Core Recovery APIs (`feature/backend`, 2026-12-28)
+- **AI Assistant Used:** Antigravity assisted Sumit with designing and implementing the Phase 02 SQLAlchemy models, Alembic migration, JWT authentication, FastAPI CRUD/replanning endpoints, deterministic fallback adapter, seed script, and Pytest suite.
+- **Runtime AI / RAG Status:** No live LLM or RAG pipeline is called at runtime in `feature/backend`; `app/services/recovery_ai_adapter.py` provides a typed `RecoveryAIAdapter` protocol and a deterministic curated fallback (`DeterministicRecoveryAdapter`) with non-diagnostic disclaimers until `app/ai/` is integrated.
+- **Tools Used:** Python 3.12, FastAPI, Pydantic, SQLAlchemy, Alembic, PyJWT, bcrypt, PostgreSQL (`psql`), Uvicorn, PowerShell `Invoke-RestMethod`, and Pytest.
+- **Files Created / Modified:**
+  - `backend/requirements.txt`, `backend/.env.example`, `backend/app/core/config.py`, `backend/app/core/database.py`, `backend/app/core/security.py`, `backend/app/main.py`
+  - `backend/app/models/` (`__init__.py`, `user.py`, `situation.py`, `recovery.py`)
+  - `backend/alembic/env.py`, `backend/alembic/versions/301e925645a0_create_initial_reclaim_schema.py`
+  - `backend/app/schemas/` (`__init__.py`, `auth.py`, `recovery.py`)
+  - `backend/app/services/` (`auth_service.py`, `recovery_ai_adapter.py`, `situation_service.py`)
+  - `backend/app/api/` (`deps.py`, `auth.py`, `situations.py`, `actions.py`)
+  - `backend/scripts/seed_demo.py`, `backend/tests/` (`conftest.py`, `test_auth.py`, `test_recovery_flow.py`)
+  - `docs/CONTRIBUTIONS.md`, `docs/AI_DISCLOSURE.md`, `docs/BUILD_LOG.md`
+- **Verification Performed:**
+  - Applied Alembic migration `301e925645a0` to PostgreSQL `reclaim_db` and verified all 7 tables (`users`, `situations`, `recovery_plans`, `action_items`, `emotional_checkins`, `source_references`, `alembic_version`).
+  - Executed `backend/scripts/seed_demo.py` and verified seeded PostgreSQL rows (`1` user, `2` situations, `2` plans, `8` actions, `2` check-ins, `4` sources).
+  - Verified live Uvicorn endpoints against PostgreSQL: `POST /api/v1/auth/demo`, `GET /api/v1/auth/me`, `GET /api/v1/situations`, `GET /api/v1/situations/{id}`, and `GET /openapi.json` (`11` paths).
+  - Ran `pytest -v` in `backend/`: `6 passed` across `test_health.py`, `test_auth.py`, and `test_recovery_flow.py`.

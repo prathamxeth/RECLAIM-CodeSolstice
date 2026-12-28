@@ -12,6 +12,12 @@ class Settings(BaseSettings):
     database_url: str = (
         "postgresql+psycopg://reclaim:reclaim_dev_password@localhost:5432/reclaim_db"
     )
+    jwt_secret_key: str = "reclaim-dev-secret-change-in-production"
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = 1440
+    demo_user_email: str = "demo@reclaim.app"
+    demo_user_password: str = "demo1234"
+    demo_user_name: str = "RECLAIM Demo User"
 
     model_config = SettingsConfigDict(
         env_file=".env",
