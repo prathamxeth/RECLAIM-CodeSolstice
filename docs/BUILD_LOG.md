@@ -47,3 +47,8 @@
 - Added `SplashScreen.tsx` and `CustomCursor.tsx`, wired into `app/page.tsx` and `app/layout.tsx`.
 - Fixed React hydration error `#418` in `SplashScreen.tsx` and `ThemeProvider.tsx` by deferring `sessionStorage`, `localStorage`, and `matchMedia` reads until after mount.
 - Verified production build in Chrome across Dark (`1440x900`) and Light (`390x844`) modes with zero hydration or application console errors.
+
+## 2026-12-29 — Situation Intake Screen (`/intake`)
+- Implemented `frontend/app/intake/page.tsx` and linked `"Get started →"` from `app/page.tsx`.
+- Updated `public/sw.js` to `reclaim-shell-v3` with network-first navigation caching and automatic cleanup of obsolete `reclaim-shell-*` caches.
+- Verified `backend/app/` currently exposes only `GET /health`; `/api/v1/situations` is pending backend implementation.

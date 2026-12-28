@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { motion, useReducedMotion } from "motion/react";
 import { PixelCrossGrid } from "@/components/PixelCrossGrid";
 import { SplashScreen } from "@/components/SplashScreen";
@@ -10,7 +11,6 @@ import { useTheme } from "@/components/ThemeProvider";
 export default function WelcomePage() {
   const { theme, toggleTheme } = useTheme();
   const reducedMotion = useReducedMotion();
-  const [nextStageNotice, setNextStageNotice] = useState(false);
 
   return (
     <div className="flex min-h-dvh flex-col justify-between px-6 py-6 sm:px-10 sm:py-8 lg:px-16 lg:py-10">
@@ -136,9 +136,8 @@ export default function WelcomePage() {
           }}
           className="mt-8 flex flex-col items-start gap-3"
         >
-          <button
-            type="button"
-            onClick={() => setNextStageNotice(true)}
+          <Link
+            href="/intake"
             className="group inline-flex min-h-[48px] items-center gap-2.5 rounded-full bg-[var(--primary)] px-6 py-3 text-sm font-medium text-white transition-transform duration-150 hover:translate-x-0.5 sm:text-base"
           >
             <span>Get started</span>
@@ -148,13 +147,7 @@ export default function WelcomePage() {
             >
               →
             </span>
-          </button>
-
-          {nextStageNotice && (
-            <p role="status" className="text-xs text-[var(--text-secondary)]">
-              Next onboarding stage will be connected in the following phase.
-            </p>
-          )}
+          </Link>
         </motion.div>
       </main>
 

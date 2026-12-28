@@ -31,3 +31,7 @@
 ## PETERIK Motion System & Signature Custom Cursor (2026-12-29)
 - Reused PETERIK's `cubic-bezier(0.22, 1, 0.36, 1)` spring easing and `160ms`/`240ms`/`320ms` reveal/collapse/expand timings from `PETERIK/frontend/src/livescript-design.css` in `frontend/lib/motion.ts`.
 - Implemented `SplashScreen.tsx` (plays once per fresh session via `sessionStorage`, Cobalt & Gold pixel-cross illumination, R glyph + wordmark blur-to-focus reveal) and `CustomCursor.tsx` (fine-pointer-only Cobalt cross → Golden sparkle on interactive elements, preserving native cursors for inputs/disabled/touch/reduced-motion).
+
+## Situation Intake Screen (`/intake`) (2026-12-29)
+- Built `frontend/app/intake/page.tsx` adapting PETERIK's expanded composer with a Cobalt & Gold gradient border, `Instrument Serif` italic placeholder, auto-expanding textarea, keyboard submission, three selectable example situations, `sessionStorage` draft persistence, and `NEXT_PUBLIC_API_URL` submission with error/retry handling.
+- Wired `"Get started →"` on `app/page.tsx` to `/intake`.

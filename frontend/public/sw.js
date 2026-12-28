@@ -1,6 +1,7 @@
-const SHELL_CACHE = "reclaim-shell-v2";
+const SHELL_CACHE = "reclaim-shell-v3";
 const SHELL_ASSETS = [
   "/",
+  "/intake",
   "/offline",
   "/icon-192.png",
   "/icon-512.png",
@@ -16,15 +17,19 @@ self.addEventListener("install", (event) => {
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((key) => key !== SHELL_CACHE)
-          .map((key) => caches.delete(key))
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter(
+              (key) => key.startsWith("reclaim-shell-") && key !== SHELL_CACHE
+            )
+            .map((key) => caches.delete(key))
+        )
       )
-    )
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener("fetch", (event) => {
@@ -37,11 +42,20 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Network-first for navigation so updates reach installed PWA users immediately
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request).catch(() =>
-        caches.match("/offline").then((res) => res || caches.match("/"))
-      )
+      fetch(request)
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(SHELL_CACHE).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() =>
+          caches.match("/offline").then((res) => res || caches.match("/"))
+        )
     );
     return;
   }
