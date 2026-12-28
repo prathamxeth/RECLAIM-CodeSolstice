@@ -1,153 +1,274 @@
 from fastapi.testclient import TestClient
 
+from app.main import app
+from app.services.ai_service import AIPlanOutput, AIPlannedAction, get_ai_service
 
-def _auth_headers(client: TestClient, email: str) -> dict[str, str]:
+
+def _register_headers(client: TestClient, email: str, name: str = "User") -> dict[str, str]:
     res = client.post(
         "/api/v1/auth/register",
-        json={"email": email, "password": "password123", "full_name": "Test User"},
+        json={"name": name, "email": email, "password": "password123"},
     )
     assert res.status_code == 201
     return {"Authorization": f"Bearer {res.json()['access_token']}"}
 
 
-def test_end_to_end_recovery_flow(client: TestClient) -> None:
-    headers = _auth_headers(client, "flow@reclaim.app")
+def test_situations_context_manual_actions_events_checkins_and_dashboard(
+    client: TestClient,
+) -> None:
+    headers = _register_headers(client, "flow@reclaim.app", "Flow User")
 
-    # 1. Crisis intake using frontend IntakeDraft field names
-    intake_res = client.post(
+    # 1. Create two situations
+    sit_1 = client.post(
         "/api/v1/situations",
         headers=headers,
         json={
-            "scenario": "laptop-crash",
-            "situation": "My laptop died and my project report is due tonight.",
-            "resources": "Phone, Google Drive, campus computer lab",
+            "title": "Laptop crashed before deadline",
+            "description": "Laptop won't boot and assignment is due tonight.",
+            "category": "academic",
+            "urgency": "high",
         },
     )
-    assert intake_res.status_code == 201
-    situation = intake_res.json()
-    situation_id = situation["id"]
-    assert situation["status"] == "intake"
-    assert len(situation["contextual_questions"]) >= 2
-    assert "does not diagnose" in situation["safety_disclaimer"]
+    assert sit_1.status_code == 201
+    sit_1_id = sit_1.json()["id"]
 
-    # 2. AI Assessment -> creates v1 active plan + source references
-    assess_res = client.post(
-        f"/api/v1/situations/{situation_id}/assess",
+    sit_2 = client.post(
+        "/api/v1/situations",
         headers=headers,
         json={
-            "answers": {"backup_device": "Campus lab PC is open for 3 hours"},
-            "focus_mode": "practical",
+            "title": "Missed last train",
+            "description": "Stranded at station with low battery.",
+            "category": "transit",
+            "urgency": "medium",
         },
     )
-    assert assess_res.status_code == 200
-    assessed = assess_res.json()
-    assert assessed["status"] == "active"
-    assert assessed["assessment_summary"]
-    assert len(assessed["practical_concerns"]) >= 1
-    assert assessed["active_plan"]["version"] == 1
-    assert assessed["active_plan"]["focus_mode"] == "practical"
-    assert len(assessed["active_plan"]["actions"]) >= 3
-    assert len(assessed["sources"]) >= 1
+    assert sit_2.status_code == 201
+    sit_2_id = sit_2.json()["id"]
 
-    # 3. Action tracking
-    first_action_id = assessed["active_plan"]["actions"][0]["id"]
-    action_res = client.patch(
-        f"/api/v1/actions/{first_action_id}",
-        headers=headers,
-        json={"status": "done", "notes": "Recovered draft from Google Drive"},
-    )
-    assert action_res.status_code == 200
-    action_data = action_res.json()
-    assert action_data["status"] == "done"
-    assert action_data["completed_at"] is not None
-    assert action_data["notes"] == "Recovered draft from Google Drive"
-
-    # 4. Dynamic replanning -> creates v2 active plan and marks v1 inactive
-    replan_res = client.post(
-        f"/api/v1/situations/{situation_id}/replan",
+    # 2. Upsert situation_context
+    ctx = client.put(
+        f"/api/v1/situations/{sit_1_id}/context",
         headers=headers,
         json={
-            "reason": "Campus lab closed early",
-            "new_context": "Borrowing roommate's laptop for 90 minutes",
-            "focus_mode": "practical",
+            "available_resources": ["Phone", "Google Drive"],
+            "constraints": ["No spare charger"],
+            "clarification_answers": {"has_backup": "Yes, Drive sync"},
+            "deadline": "2026-12-30T23:59:00Z",
         },
     )
-    assert replan_res.status_code == 200
-    replanned = replan_res.json()
-    assert replanned["active_plan"]["version"] == 2
-    assert replanned["active_plan"]["replan_reason"] == "Campus lab closed early"
-    assert len(replanned["plans"]) == 2
-    versions_active = {p["version"]: p["is_active"] for p in replanned["plans"]}
-    assert versions_active == {2: True, 1: False}
+    assert ctx.status_code == 200
+    assert ctx.json()["available_resources"] == ["Phone", "Google Drive"]
 
-    # 5. Emotional check-in
-    checkin_res = client.post(
-        f"/api/v1/situations/{situation_id}/checkins",
+    # 3. AI plan/replan return explicit 503 when AI service is not configured
+    plan_503 = client.post(f"/api/v1/situations/{sit_1_id}/plan", headers=headers)
+    assert plan_503.status_code == 503
+    assert plan_503.json()["detail"]["code"] == "ai_service_unavailable"
+
+    replan_503 = client.post(
+        f"/api/v1/situations/{sit_1_id}/replan",
         headers=headers,
-        json={
-            "mood_score": 4,
-            "feeling_label": "calmer",
-            "what_helped": "Knowing the Drive copy exists",
-            "reflection": "Ready to submit from roommate laptop",
-        },
+        json={"reason": "Lab closed"},
     )
-    assert checkin_res.status_code == 201
-    assert checkin_res.json()["mood_score"] == 4
+    assert replan_503.status_code == 503
+    assert replan_503.json()["detail"]["code"] == "ai_service_unavailable"
 
-    checkins_list = client.get(
-        f"/api/v1/situations/{situation_id}/checkins",
+    # 4. Manual actions, status transitions, action_events, and reopening
+    act_1 = client.post(
+        f"/api/v1/situations/{sit_1_id}/actions",
         headers=headers,
+        json={"title": "Check Drive backup", "description": "Open on phone", "priority": "high"},
     )
-    assert checkins_list.status_code == 200
-    assert len(checkins_list.json()) == 1
+    assert act_1.status_code == 201
+    act_1_id = act_1.json()["id"]
 
-    # 6. History & status update
+    act_2 = client.post(
+        f"/api/v1/situations/{sit_1_id}/actions",
+        headers=headers,
+        json={"title": "Email professor", "description": "Send early heads-up", "priority": "medium"},
+    )
+    assert act_2.status_code == 201
+    act_2_id = act_2.json()["id"]
+
+    # Transition pending -> blocked -> completed -> reopened (in_progress) -> completed
+    b_res = client.patch(
+        f"/api/v1/actions/{act_1_id}",
+        headers=headers,
+        json={"status": "blocked", "blocked_reason": "Two-factor prompt on old laptop"},
+    )
+    assert b_res.status_code == 200
+    assert b_res.json()["blocked_reason"] == "Two-factor prompt on old laptop"
+
+    c_res = client.patch(
+        f"/api/v1/actions/{act_1_id}",
+        headers=headers,
+        json={"status": "completed"},
+    )
+    assert c_res.status_code == 200
+    assert c_res.json()["completed_at"] is not None
+    assert c_res.json()["blocked_reason"] is None
+
+    reopen_res = client.patch(
+        f"/api/v1/actions/{act_1_id}",
+        headers=headers,
+        json={"status": "in_progress"},
+    )
+    assert reopen_res.status_code == 200
+    assert reopen_res.json()["completed_at"] is None
+
+    done_again = client.patch(
+        f"/api/v1/actions/{act_1_id}",
+        headers=headers,
+        json={"status": "completed"},
+    )
+    assert done_again.status_code == 200
+    assert len(done_again.json()["events"]) == 4
+
+    # 5. Check-ins & resolving situation 2
+    ci_res = client.post(
+        f"/api/v1/situations/{sit_1_id}/check-ins",
+        headers=headers,
+        json={"mood": "focused", "optional_feedback": "Drive copy confirmed"},
+    )
+    assert ci_res.status_code == 201
+
+    ci_list = client.get(f"/api/v1/situations/{sit_1_id}/check-ins", headers=headers)
+    assert ci_list.status_code == 200
+    assert len(ci_list.json()) == 1
+
     resolve_res = client.patch(
-        f"/api/v1/situations/{situation_id}",
+        f"/api/v1/situations/{sit_2_id}",
         headers=headers,
         json={"status": "resolved"},
     )
     assert resolve_res.status_code == 200
-    assert resolve_res.json()["status"] == "resolved"
 
-    history_res = client.get(
-        "/api/v1/situations?status=resolved",
+    # 6. Dashboard calculations (1 of 2 actions completed => 50.0%)
+    dash = client.get("/api/v1/dashboard", headers=headers)
+    assert dash.status_code == 200
+    dash_data = dash.json()
+    assert dash_data["total_situations"] == 2
+    assert dash_data["active_situations"] == 1
+    assert dash_data["resolved_situations"] == 1
+    assert dash_data["total_actions"] == 2
+    assert dash_data["completed_actions"] == 1
+    assert dash_data["pending_actions"] == 1
+    assert dash_data["overall_progress_percentage"] == 50.0
+
+    # Delete action 2 and delete situation 2
+    assert client.delete(f"/api/v1/actions/{act_2_id}", headers=headers).status_code == 204
+    assert client.delete(f"/api/v1/situations/{sit_2_id}", headers=headers).status_code == 204
+
+
+def test_ai_replan_preserves_completed_actions_when_service_connected(
+    client: TestClient,
+) -> None:
+    class _StubAIService:
+        def generate_plan(self, situation, context, additional_notes=None):
+            return AIPlanOutput(
+                summary="Initial AI plan",
+                actions=[
+                    AIPlannedAction(title="Step A", description="Do A", priority="high", position=0),
+                    AIPlannedAction(title="Step B", description="Do B", priority="medium", position=1),
+                ],
+            )
+
+        def replan(self, situation, context, current_plan, reason, new_constraints, additional_notes=None):
+            return AIPlanOutput(
+                summary=f"Replanned: {reason}",
+                actions=[
+                    AIPlannedAction(title="Step C", description="New step", priority="high", position=0),
+                ],
+            )
+
+    headers = _register_headers(client, "aihook@reclaim.app")
+    sit = client.post(
+        "/api/v1/situations",
         headers=headers,
-    )
-    assert history_res.status_code == 200
-    assert len(history_res.json()) == 1
-    assert history_res.json()[0]["id"] == situation_id
+        json={
+            "title": "AI hook test",
+            "description": "Testing connected AI replanning",
+            "category": "work",
+            "urgency": "high",
+        },
+    ).json()
+    sit_id = sit["id"]
+
+    app.dependency_overrides[get_ai_service] = lambda: _StubAIService()
+    try:
+        v1 = client.post(f"/api/v1/situations/{sit_id}/plan", headers=headers)
+        assert v1.status_code == 201
+        assert v1.json()["version"] == 1
+        first_action_id = v1.json()["actions"][0]["id"]
+
+        client.patch(
+            f"/api/v1/actions/{first_action_id}",
+            headers=headers,
+            json={"status": "completed"},
+        )
+
+        v2 = client.post(
+            f"/api/v1/situations/{sit_id}/replan",
+            headers=headers,
+            json={"reason": "Schedule changed"},
+        )
+        assert v2.status_code == 201
+        v2_data = v2.json()
+        assert v2_data["version"] == 2
+        assert [a["title"] for a in v2_data["actions"]] == ["Step A", "Step C"]
+        assert v2_data["actions"][0]["status"] == "completed"
+        assert v2_data["actions"][1]["status"] == "pending"
+    finally:
+        app.dependency_overrides.pop(get_ai_service, None)
 
 
-def test_user_cannot_access_other_users_situation_or_action(client: TestClient) -> None:
-    user_a = _auth_headers(client, "alice@reclaim.app")
-    user_b = _auth_headers(client, "bob@reclaim.app")
+def test_cross_user_isolation_and_openapi_docs(client: TestClient) -> None:
+    user_a = _register_headers(client, "alice@reclaim.app", "Alice")
+    user_b = _register_headers(client, "bob@reclaim.app", "Bob")
 
-    create_res = client.post(
+    sit = client.post(
         "/api/v1/situations",
         headers=user_a,
         json={
-            "scenario": "job-loss",
-            "description": "Lost my role today and feel overwhelmed.",
-            "available_resources": "Savings and mentor contact",
+            "title": "Alice crisis",
+            "description": "Private crisis details",
+            "category": "personal",
+            "urgency": "high",
         },
-    )
-    assert create_res.status_code == 201
-    situation_id = create_res.json()["id"]
-
-    assess_res = client.post(
-        f"/api/v1/situations/{situation_id}/assess",
+    ).json()
+    sit_id = sit["id"]
+    action = client.post(
+        f"/api/v1/situations/{sit_id}/actions",
         headers=user_a,
-        json={"answers": {}},
-    )
-    action_id = assess_res.json()["active_plan"]["actions"][0]["id"]
+        json={"title": "Private step"},
+    ).json()
 
-    assert client.get(f"/api/v1/situations/{situation_id}", headers=user_b).status_code == 404
-    assert (
-        client.patch(
-            f"/api/v1/actions/{action_id}",
-            headers=user_b,
-            json={"status": "done"},
-        ).status_code
-        == 404
-    )
+    assert client.get(f"/api/v1/situations/{sit_id}", headers=user_b).status_code == 404
+    assert client.patch(f"/api/v1/situations/{sit_id}", headers=user_b, json={"title": "Hack"}).status_code == 404
+    assert client.delete(f"/api/v1/situations/{sit_id}", headers=user_b).status_code == 404
+    assert client.put(f"/api/v1/situations/{sit_id}/context", headers=user_b, json={}).status_code == 404
+    assert client.get(f"/api/v1/situations/{sit_id}/plan", headers=user_b).status_code == 404
+    assert client.post(f"/api/v1/situations/{sit_id}/check-ins", headers=user_b, json={"mood": "calm"}).status_code == 404
+    assert client.patch(f"/api/v1/actions/{action['id']}", headers=user_b, json={"status": "completed"}).status_code == 404
+    assert client.delete(f"/api/v1/actions/{action['id']}", headers=user_b).status_code == 404
+
+    assert client.get("/docs").status_code == 200
+    openapi = client.get("/openapi.json")
+    assert openapi.status_code == 200
+    paths = openapi.json()["paths"]
+    for expected in [
+        "/health",
+        "/api/v1/auth/register",
+        "/api/v1/auth/login",
+        "/api/v1/auth/refresh",
+        "/api/v1/auth/logout",
+        "/api/v1/users/me",
+        "/api/v1/situations",
+        "/api/v1/situations/{situation_id}/context",
+        "/api/v1/situations/{situation_id}/plan",
+        "/api/v1/situations/{situation_id}/replan",
+        "/api/v1/situations/{situation_id}/actions",
+        "/api/v1/actions/{action_id}",
+        "/api/v1/situations/{situation_id}/check-ins",
+        "/api/v1/dashboard",
+    ]:
+        assert expected in paths

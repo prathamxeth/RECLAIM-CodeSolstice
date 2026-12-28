@@ -36,3 +36,11 @@
   - Executed `backend/scripts/seed_demo.py` and verified seeded PostgreSQL rows (`1` user, `2` situations, `2` plans, `8` actions, `2` check-ins, `4` sources).
   - Verified live Uvicorn endpoints against PostgreSQL: `POST /api/v1/auth/demo`, `GET /api/v1/auth/me`, `GET /api/v1/situations`, `GET /api/v1/situations/{id}`, and `GET /openapi.json` (`11` paths).
   - Ran `pytest -v` in `backend/`: `6 passed` across `test_health.py`, `test_auth.py`, and `test_recovery_flow.py`.
+
+## Phase 02 Refactor — Native Expo 8-Table Backend & `503` AI Boundary (`feature/backend`, 2026-12-28)
+- **AI Assistant Used:** Antigravity assisted Sumit with refactoring `feature/backend` to the React Native (Expo) 8-table PostgreSQL schema, rotating refresh-session JWT auth, `/api/v1` routers, dashboard calculations, explicit `503` AI service boundary, and Pytest suite.
+- **Runtime AI / RAG Status:** Removed deterministic mock plan generation. `POST /api/v1/situations/{id}/plan` and `POST /api/v1/situations/{id}/replan` return `503 Service Unavailable` (`ai_service_unavailable`) unless Pratham's AI service is configured via `AI_SERVICE_URL` or `get_ai_service()`.
+- **Verification Performed:**
+  - Verified clean `alembic downgrade base` and `alembic upgrade head` (`d45cbc638d53`) creating the 8 normalized tables in `reclaim_db`.
+  - Ran `.\.venv\Scripts\pytest.exe -v` (`6 passed`) covering auth/refresh rotation/reuse detection, profile CRUD, situations/context CRUD, manual actions & `action_events`, check-ins, dashboard metrics, `503` AI boundary, connected replan completed-action preservation, cross-user isolation, and OpenAPI docs.
+  - Verified live Uvicorn + PostgreSQL smoke flow (`register` -> `refresh` -> `situations` -> `503` on `/plan` -> manual `actions` -> `dashboard` -> `DELETE /api/v1/users/me`).

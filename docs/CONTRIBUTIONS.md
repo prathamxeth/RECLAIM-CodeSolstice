@@ -19,3 +19,8 @@
   - Implemented situation intake, contextual assessment, versioned dynamic replanning, action tracking, emotional check-in, and source reference endpoints (`/api/v1/situations`, `/api/v1/actions`) aligned with `frontend/types/recovery.ts`.
   - Added deterministic recovery adapter interface (`app/services/recovery_ai_adapter.py`) with non-diagnostic safety metadata and `backend/scripts/seed_demo.py` (`demo@reclaim.app`).
   - Added Pytest coverage (`backend/tests/test_auth.py`, `backend/tests/test_recovery_flow.py`, `backend/tests/conftest.py`).
+- **Expo/Native Architecture Refactor (2026-12-28):**
+  - Refactored schema into 8 normalized PostgreSQL tables (`users`, `refresh_sessions`, `situations`, `situation_context`, `recovery_plans`, `actions`, `action_events`, `check_ins`) with Alembic migration `d45cbc638d53`.
+  - Implemented short-lived JWT access tokens + rotating revocable `refresh_sessions` (`/api/v1/auth/register`, `/login`, `/refresh`, `/logout`) and user profile CRUD (`/api/v1/users/me`).
+  - Implemented `/api/v1/situations`, `/context`, `/plan`, `/replan` (preserving completed actions), `/actions` (manual creation, reopening, `action_events` audit log), `/check-ins`, and `/api/v1/dashboard` progress calculations.
+  - Replaced mock plan generation with explicit `503 Service Unavailable` boundary (`RecoveryAIService` hook in `app/services/ai_service.py`) until Pratham's AI/RAG service is connected.
