@@ -68,3 +68,12 @@
   - Verified Neon/Render SSL URL normalization, `APP_ENV=production` weak-secret rejection, log privacy (no secrets or situation descriptions logged), and Expo E2E smoke flow (`test_phase3_readiness.py`).
   - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `14 passed`.
   - Verified live `/openapi.json` export (`0.3.0`, `15` paths).
+
+## Phase 02A–02K — Native Expo React Native Migration & Motion System (2026-12-28)
+- Migrated `frontend/` from Next.js/PWA to native-first Expo React Native (SDK 58) with Expo Router and TypeScript.
+- Motion reference: *"Notes app onboarding whose mascot shrinks into the header"*, designed by Nikk Badlani (`@nikkbadlani` on X), found on `movin.design` (`https://movin.design/video/notes-app-with-orange-mascot/`). Note: External movin.design URLs were not directly fetched in the sandbox; motion timings, easings, and choreography were implemented from the provided specification.
+- An AI coding assistant (Antigravity / Gemini Hydrogen (Low)) was used to generate the `ReclaimMascot` SVG/Reanimated component, `onboarding.tsx` motion choreography, `home.tsx` recovery dashboard, `ChecklistItemRow.tsx`, `recoveryStorage.ts`, and branding PNGs.
+- No LLM provider, RAG pipeline, or backend API calls were integrated in this phase.
+
+## Phase 03.1 — Home Dashboard (2026-12-28)
+- Implemented the native Home Dashboard (`app/home.tsx`) with `Plus Jakarta Sans` + `Instrument Serif Italic` editorial header, peeking `ReclaimMascot`, `AnimatedInputBar`, `SegmentedControl`, `CircularProgressRing`, `DisclosureSources`, and `ToastBanner` (adapted from Reacticx interaction patterns using existing Reanimated/SVG/Haptics primitives).

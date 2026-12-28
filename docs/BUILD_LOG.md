@@ -58,3 +58,18 @@
 - Added root `render.yaml` and `backend/Procfile` for Render + Neon PostgreSQL deployment (`alembic upgrade head`, `uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers`, `/health`).
 - Hardened `validate_production_security()` in `backend/app/core/config.py` to enforce >=32-character non-default `JWT_SECRET_KEY` in production.
 - Added `backend/tests/test_ai_integration.py` and `backend/tests/test_phase3_readiness.py`; verified `14/14` Pytest tests passing and `/openapi.json` (`15` paths).
+
+## 2026-12-28 — Phase 02: Frontend Foundation & Design System
+- Removed unused Next.js starter SVGs from `frontend/public/`.
+- Established Neo-Retro Editorial design tokens in `frontend/app/globals.css` and `frontend/app/layout.tsx` (`Space Grotesk`, `JetBrains Mono`, `#F5F1E6` cream grid, `#00CFE5` cyan, `#FFDB00` yellow, `#F92685` hot pink, `#111111` near-black).
+- Created reusable `AppShell` and `RetroWindow` components, `types/recovery.ts`, and `lib/scenarios.ts`.
+- Built the landing page (`/`) and crisis-intake page (`/intake`) with local intake-state behavior.
+- Updated `frontend/app/manifest.ts` and generated `icon.svg`, `icon-192.png`, and `icon-512.png` for PWA installability.
+- Verified `npm run lint`, `npx tsc --noEmit`, `npm run build`, and live browser rendering on desktop and 360px mobile.
+
+## 2026-12-28 — Phase 02A–02K: Expo React Native Migration & Motion System
+- Created `pre-expo-migration` Git checkpoint tag and migrated `frontend/` from Next.js/PWA to Expo React Native (SDK 58) with Expo Router and strict TypeScript.
+- Implemented dark-mode-first design tokens (`constants/theme.ts`) and centralized Reanimated motion config (`constants/motion.ts`).
+- Built original vector `ReclaimMascot` (`components/onboarding/ReclaimMascot.tsx`) and animated welcome flow (`app/onboarding.tsx`) with measured layout-coordinate transformation.
+- Built native recovery dashboard (`app/home.tsx`), reversible `ChecklistItemRow` (`components/ChecklistItemRow.tsx`), and `expo-secure-store` persistence (`services/recoveryStorage.ts`).
+- Verified `npx tsc --noEmit`, `npm run lint`, `npx expo install --check`, and `npx expo-doctor` (20/20 checks passed).

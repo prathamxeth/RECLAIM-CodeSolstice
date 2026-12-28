@@ -1,9 +1,10 @@
 # Third-Party Dependencies
 
 ## Frontend
-- Next.js, React, React DOM
-- TypeScript, Tailwind CSS
-- ESLint, Prettier
+- Expo (SDK 58), React Native, Expo Router
+- React Native Reanimated, React Native Gesture Handler, React Native Worklets, React Native SVG, React Native Safe Area Context, React Native Screens
+- Expo Font (`@expo-google-fonts/fredoka`, `@expo-google-fonts/poppins`, `@expo-google-fonts/caveat`, `@expo-google-fonts/plus-jakarta-sans`, `@expo-google-fonts/instrument-serif`), Expo Splash Screen, Expo Haptics, Expo Linear Gradient, Expo Secure Store, AsyncStorage
+- Lucide React Native, TypeScript, ESLint (`eslint-config-expo`)
 
 ## Backend
 - FastAPI, Uvicorn, Starlette

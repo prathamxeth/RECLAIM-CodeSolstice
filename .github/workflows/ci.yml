@@ -8,7 +8,7 @@ on:
 
 jobs:
   frontend:
-    name: Frontend Lint, Typecheck & Build
+    name: Frontend Typecheck, Lint & Expo Doctor
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -21,9 +21,9 @@ jobs:
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - run: npm run lint
       - run: npx tsc --noEmit
-      - run: npm run build
+      - run: npm run lint
+      - run: npx expo-doctor
 
   backend:
     name: Backend Tests
