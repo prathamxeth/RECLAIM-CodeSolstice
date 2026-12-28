@@ -23,3 +23,8 @@
 - Built original vector `ReclaimMascot` (`components/onboarding/ReclaimMascot.tsx`) and animated welcome flow (`app/onboarding.tsx`) with measured layout-coordinate transformation.
 - Built native recovery dashboard (`app/home.tsx`), reversible `ChecklistItemRow` (`components/ChecklistItemRow.tsx`), and `expo-secure-store` persistence (`services/recoveryStorage.ts`).
 - Verified `npx tsc --noEmit`, `npm run lint`, `npx expo install --check`, and `npx expo-doctor` (20/20 checks passed).
+
+## 2026-12-29 — Brand Asset Reset
+- Removed obsolete starter PNGs from `frontend/assets/`.
+- Generated 9 production branding assets in `frontend/assets/branding/` (iOS Liquid Glass light/dark/tinted icons, Android adaptive foreground/background/monochrome layers, transparent light/dark mascot variants, and static splash icon).
+- Centralized asset references in `frontend/constants/branding.ts`, configured `frontend/app.json`, and updated `ReclaimMascot.tsx`.

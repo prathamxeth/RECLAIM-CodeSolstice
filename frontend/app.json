@@ -7,18 +7,24 @@
     "scheme": "reclaim",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#000000",
-    "icon": "./assets/branding/icon.png",
+    "icon": "./assets/branding/ios-icon-dark.png",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.codesolstice.reclaim",
-      "backgroundColor": "#000000"
+      "backgroundColor": "#000000",
+      "icon": {
+        "light": "./assets/branding/ios-icon-light.png",
+        "dark": "./assets/branding/ios-icon-dark.png",
+        "tinted": "./assets/branding/ios-icon-tinted.png"
+      }
     },
     "android": {
       "package": "com.codesolstice.reclaim",
       "backgroundColor": "#000000",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/branding/icon.png",
-        "backgroundColor": "#000000"
+        "foregroundImage": "./assets/branding/android-adaptive-foreground.png",
+        "backgroundImage": "./assets/branding/android-adaptive-background.png",
+        "monochromeImage": "./assets/branding/android-monochrome.png"
       }
     },
     "plugins": [
