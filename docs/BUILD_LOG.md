@@ -66,3 +66,7 @@
 ## 2026-12-29 — Phase 06: RECLAIM RAG Pipeline & SSE Events
 - Built curated India-relevant knowledge base (`knowledge/raw/`) and modular RAG pipeline (`backend/app/ai/`).
 - Added `/api/v1/ai/{health,analyze,analyze/stream}` and updated `AnalysisPixelMatrix.tsx` to 7×7 prototype patterns.
+
+## 2026-12-29 — Standalone AI/RAG Service Entry Point
+- Added `backend/app/ai_main.py` for standalone Render deployment (`uvicorn app.ai_main:app --host 0.0.0.0 --port $PORT`, `healthCheckPath: /health`).
+- Verified full `pytest -v` (20/20 passed) and frontend `lint`, `tsc --noEmit`, and `npm run build`.
