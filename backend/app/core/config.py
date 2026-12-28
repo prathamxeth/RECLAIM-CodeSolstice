@@ -32,9 +32,14 @@ class Settings(BaseSettings):
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
     def validate_production_security(self) -> None:
-        """Fail fast in production if insecure development defaults remain."""
-        if self.app_env.lower() == "production" and self.jwt_secret_key == _DEV_JWT_FALLBACK:
-            raise ValueError("JWT_SECRET_KEY must be set to a strong secret in production.")
+        """Fail fast in production if insecure or weak JWT defaults remain."""
+        if self.app_env.lower() == "production":
+            secret = self.jwt_secret_key.strip()
+            if secret == _DEV_JWT_FALLBACK or len(secret) < 32:
+                raise ValueError(
+                    "JWT_SECRET_KEY must be at least 32 characters and not use the "
+                    "development default in production."
+                )
 
 
 @lru_cache
