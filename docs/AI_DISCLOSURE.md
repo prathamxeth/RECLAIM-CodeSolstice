@@ -14,3 +14,7 @@
 
 ## Brand Asset Reset (2026-12-29)
 - Replaced starter/placeholder icons with production RECLAIM mascot and adaptive icon assets (`frontend/assets/branding/`) derived from the authoritative RECLAIM brand board, centralized in `frontend/constants/branding.ts`.
+
+## Phase 00 — Strategic Reset to Next.js PWA (2026-12-29)
+- Archived native Expo React Native work to `archive/native-expo` and rebuilt `frontend/` as a clean Next.js App Router PWA (`app/manifest.ts`, `public/sw.js`, `app/offline/page.tsx`, `ServiceWorkerRegister.tsx`) with `motion` and `prettier`.
+- Preserved approved mascot source assets in `frontend/public/mascot/`.

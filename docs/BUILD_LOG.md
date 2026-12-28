@@ -28,3 +28,8 @@
 - Removed obsolete starter PNGs from `frontend/assets/`.
 - Generated 9 production branding assets in `frontend/assets/branding/` (iOS Liquid Glass light/dark/tinted icons, Android adaptive foreground/background/monochrome layers, transparent light/dark mascot variants, and static splash icon).
 - Centralized asset references in `frontend/constants/branding.ts`, configured `frontend/app.json`, and updated `ReclaimMascot.tsx`.
+
+## 2026-12-29 — Phase 00: Strategic Reset to Next.js PWA
+- Preserved native Expo React Native work on `archive/native-expo` (`ae7a3ab`).
+- Rebuilt `frontend/` with Next.js App Router, React, TypeScript (strict), Tailwind CSS, `motion`, ESLint, and Prettier.
+- Configured PWA manifest (`app/manifest.ts`), safe app-shell service worker (`public/sw.js`), offline fallback (`app/offline/page.tsx`), and `NEXT_PUBLIC_API_URL` in `frontend/.env.example`.
