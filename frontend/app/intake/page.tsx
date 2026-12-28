@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
 import { useTheme } from "@/components/ThemeProvider";
 import { blurToFocus, PETERIK_EASE, softFadeUp } from "@/lib/motion";
@@ -16,6 +17,7 @@ const EXAMPLE_SITUATIONS = [
 const DRAFT_STORAGE_KEY = "reclaim_intake_draft";
 
 export default function IntakePage() {
+  const router = useRouter();
   const { theme, toggleTheme } = useTheme();
   const reducedMotion = useReducedMotion();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -38,63 +40,27 @@ export default function IntakePage() {
     return () => clearTimeout(timer);
   }, []);
 
-  useEffect(() => {
+  const handleSelectExample = (text: string) => {
+    setSituation(text);
     try {
-      sessionStorage.setItem(DRAFT_STORAGE_KEY, situation);
+      sessionStorage.setItem(DRAFT_STORAGE_KEY, text);
     } catch {
       // sessionStorage unavailable
     }
-  }, [situation]);
-
-  useEffect(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
-  }, [situation]);
-
-  const handleSelectExample = (text: string) => {
-    setSituation(text);
     setError(null);
     setSubmittedNote(null);
     textareaRef.current?.focus();
   };
 
-  const submitSituation = async () => {
+  const submitSituation = () => {
     const trimmed = situation.trim();
     if (!trimmed) {
       setError("Please describe what happened before continuing.");
       return;
     }
-
     setSubmitting(true);
     setError(null);
-    setSubmittedNote(null);
-
-    const apiBase =
-      process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-
-    try {
-      const res = await fetch(`${apiBase}/api/v1/situations`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ description: trimmed }),
-      });
-
-      if (!res.ok) {
-        throw new Error(`Server responded with ${res.status}`);
-      }
-
-      setSubmittedNote(
-        "Situation received by the backend. Recovery results screen will be connected in the next phase."
-      );
-    } catch {
-      setError(
-        "Could not reach the recovery API. Check that the backend is running and try again."
-      );
-    } finally {
-      setSubmitting(false);
-    }
+    router.push("/analysis");
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -184,7 +150,13 @@ export default function IntakePage() {
                 rows={2}
                 value={situation}
                 onChange={(e) => {
-                  setSituation(e.target.value);
+                  const val = e.target.value;
+                  setSituation(val);
+                  try {
+                    sessionStorage.setItem(DRAFT_STORAGE_KEY, val);
+                  } catch {
+                    // sessionStorage unavailable
+                  }
                   if (error) setError(null);
                 }}
                 onFocus={() => setFocused(true)}

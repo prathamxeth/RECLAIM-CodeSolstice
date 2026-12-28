@@ -38,6 +38,16 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
+    const href = theme === "light" ? "/favicon-light.png" : "/favicon-dark.png";
+    let link = document.querySelector<HTMLLinkElement>("link[rel='icon'][data-adaptive='true']");
+    if (!link) {
+      link = document.createElement("link");
+      link.rel = "icon";
+      link.type = "image/png";
+      link.setAttribute("data-adaptive", "true");
+      document.head.appendChild(link);
+    }
+    link.href = href;
   }, [theme]);
 
   const toggleTheme = () => {

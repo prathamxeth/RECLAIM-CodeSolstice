@@ -35,3 +35,7 @@
 ## Situation Intake Screen (`/intake`) (2026-12-29)
 - Built `frontend/app/intake/page.tsx` adapting PETERIK's expanded composer with a Cobalt & Gold gradient border, `Instrument Serif` italic placeholder, auto-expanding textarea, keyboard submission, three selectable example situations, `sessionStorage` draft persistence, and `NEXT_PUBLIC_API_URL` submission with error/retry handling.
 - Wired `"Get started →"` on `app/page.tsx` to `/intake`.
+
+## Recovery Analysis Screen (`/analysis`) (2026-12-29)
+- Implemented `frontend/app/analysis/page.tsx`, `frontend/components/AnalysisPixelMatrix.tsx`, and `frontend/lib/recoveryApi.ts`.
+- Added PETERIK-adapted pixel-cross processing stages (Cobalt → Gold → Green), indeterminate loading state, `AbortController` cancellation, retry, and a strictly `NODE_ENV === "development"`-only laptop-crash fixture.
