@@ -18,3 +18,8 @@
 ## External API Services (Phase 01 Status)
 - No live external APIs or LLM providers are connected in Phase 01.
 - Integration foundation uses existing dependencies (`httpx`, `pydantic-settings`, browser/Node `fetch`) with environment-based configuration (`LLM_PROVIDER`, `LLM_API_KEY`, `NEXT_PUBLIC_API_URL`) prepared for Phase 02+.
+
+## Native Networking & Storage (Phase 02 Status)
+- Uses native `fetch` and `AbortController` (zero additional HTTP client dependencies).
+- Designed for `expo-secure-store` via `createExpoSecureStoreAdapter()` in `frontend/services/auth.ts` (to be wired when Pratham's Expo migration checkpoint is merged).
+- Configured via `EXPO_PUBLIC_API_BASE_URL` (never storing private API keys or LLM secrets in `EXPO_PUBLIC_*` variables).

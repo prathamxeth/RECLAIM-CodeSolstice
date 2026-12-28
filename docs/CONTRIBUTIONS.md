@@ -12,3 +12,13 @@
   - Created minimal frontend API client foundation (`frontend/lib/api/config.ts`, `frontend/lib/api/types.ts`, `frontend/lib/api/client.ts`) with environment-based URL config, `AbortController` timeouts, and typed error handling.
   - Created minimal backend integration foundation (`backend/app/integrations/__init__.py`, `config.py`, `errors.py`, `schemas.py`, `http_client.py`) for environment-based connector settings, `SecretStr` credential masking, timeout/error mapping, and Pydantic payload validation.
   - Added integration unit tests (`backend/tests/test_integrations.py`) and verified `/health`, `/docs`, CORS, frontend-backend connectivity, `pytest -v`, `npm run lint`, `tsc --noEmit`, and `npm run build`.
+
+## Phase 02 — Native API Layer & Backend Contract Alignment (`feature/api-integration`)
+- **Ayush (APIs & Integration):**
+  - Inspected `origin/feature/backend` (`f1ca470`) FastAPI routes and Pydantic schemas, and verified `origin/feature/frontend` (`58e83df`) has not yet pushed the Expo migration checkpoint.
+  - Replaced the Phase 01 `frontend/lib/api/` placeholder with a platform-independent, React Native/Expo-ready TypeScript API layer:
+    - `frontend/constants/api.ts`: `EXPO_PUBLIC_API_BASE_URL` configuration (Android emulator, iOS simulator, physical device LAN template, production template), `/api/v1` endpoint map, and SecureStore key constants.
+    - `frontend/types/api.ts`: TypeScript request/response contracts aligned with Sumit's `auth.py` and `recovery.py` schemas plus standardized `ApiErrorCode` union.
+    - `frontend/services/api.ts`: Native `fetch` client with `AbortController` timeouts, external `AbortSignal` cancellation, Bearer auth injection, single-flight 401 refresh lock, safe idempotent `GET`-only retries, concurrent `GET` deduplication, offline fast-fail, and dev-only sanitized logging.
+    - `frontend/services/auth.ts`: `SecureTokenStorage` + `createExpoSecureStoreAdapter` for `expo-secure-store`, in-memory access token management, session restoration, `handleAppResume()`, logout, and account lifecycle functions.
+    - `frontend/services/situations.ts`, `recovery.ts`, `checkins.ts`, `dashboard.ts`: Typed domain services including `updateActionStatusOptimistic()` rollback support.
