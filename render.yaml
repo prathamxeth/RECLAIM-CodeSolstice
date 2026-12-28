@@ -29,5 +29,7 @@ services:
         value: "30"
       - key: AI_SERVICE_URL
         sync: false
+      - key: AI_SERVICE_API_KEY
+        sync: false
       - key: AI_SERVICE_TIMEOUT_SECONDS
         value: "20.0"
