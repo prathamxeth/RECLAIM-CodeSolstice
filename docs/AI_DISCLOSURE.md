@@ -4,3 +4,8 @@
 - An AI coding assistant (Antigravity / Gemini Hydrogen (Low)) was used to scaffold the repository structure, configuration files, FastAPI health endpoint, CI workflow, and initial documentation templates.
 - No LLM provider or RAG pipeline has been integrated into the application runtime yet.
 - All generated files were verified locally via `pytest`, `npm run lint`, `tsc --noEmit`, and `npm run build` where applicable.
+
+## Phase 01 — API Integration Setup (`feature/api-integration`, 2026-12-28)
+- An AI coding assistant (Antigravity / Gemini Hydrogen (Medium)) was used by Ayush to configure the local development environment, scaffold the minimal frontend-backend API client (`frontend/lib/api/*`) and backend integration foundation (`backend/app/integrations/*`), write unit tests (`backend/tests/test_integrations.py`), and update Phase 01 disclosure documentation.
+- No external LLM providers or third-party API services were connected to the application runtime in Phase 01.
+- All integration code and configurations were verified locally via `pytest -v` (8 passed), `npm run lint`, `tsc --noEmit`, `npm run build`, and live `/health`, `/docs`, and CORS checks.
