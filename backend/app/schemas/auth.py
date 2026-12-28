@@ -7,9 +7,9 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 class UserRegister(BaseModel):
     """Payload to register a new user account."""
 
+    name: str = Field(min_length=1, max_length=120)
     email: EmailStr
     password: str = Field(min_length=6, max_length=128)
-    full_name: str = Field(min_length=1, max_length=120)
 
 
 class UserLogin(BaseModel):
@@ -19,21 +19,43 @@ class UserLogin(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
+class RefreshTokenRequest(BaseModel):
+    """Payload to rotate a refresh token and obtain a new access token."""
+
+    refresh_token: str = Field(min_length=16, max_length=512)
+
+
+class LogoutRequest(BaseModel):
+    """Optional refresh token to revoke on logout."""
+
+    refresh_token: str | None = Field(default=None, max_length=512)
+
+
 class UserRead(BaseModel):
-    """Public user profile returned by auth endpoints."""
+    """Public user profile returned by user and auth endpoints."""
 
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
+    name: str
     email: EmailStr
-    full_name: str
-    is_demo: bool
+    onboarding_completed: bool
     created_at: datetime
+    updated_at: datetime
 
 
-class TokenResponse(BaseModel):
-    """JWT access token response paired with user metadata."""
+class UserUpdate(BaseModel):
+    """Partial update payload for the authenticated user's profile."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    onboarding_completed: bool | None = None
+
+
+class AuthTokenResponse(BaseModel):
+    """Native-compatible JWT access token and rotating refresh token payload."""
 
     access_token: str
+    refresh_token: str
     token_type: str = "bearer"
+    expires_in: int
     user: UserRead

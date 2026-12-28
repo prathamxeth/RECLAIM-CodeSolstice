@@ -11,11 +11,10 @@ from app.models.user import User
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
-def get_current_user(
-    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-    db: Session = Depends(get_db),
+def _resolve_user_from_credentials(
+    credentials: HTTPAuthorizationCredentials | None,
+    db: Session,
 ) -> User:
-    """Resolve and validate the authenticated user from the Bearer JWT."""
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -49,3 +48,21 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
     return user
+
+
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: Session = Depends(get_db),
+) -> User:
+    """Require and return the authenticated user from a Bearer JWT."""
+    return _resolve_user_from_credentials(credentials, db)
+
+
+def get_optional_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: Session = Depends(get_db),
+) -> User | None:
+    """Resolve the current user if a Bearer header was provided, otherwise return None."""
+    if credentials is None:
+        return None
+    return _resolve_user_from_credentials(credentials, db)

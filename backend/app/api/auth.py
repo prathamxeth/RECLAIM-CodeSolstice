@@ -1,38 +1,50 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Body, Depends, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import get_optional_current_user
 from app.core.database import get_db
-from app.core.security import create_access_token
 from app.models.user import User
-from app.schemas.auth import TokenResponse, UserLogin, UserRead, UserRegister
-from app.services.auth_service import authenticate_user, register_user
-from app.services.situation_service import ensure_demo_seed_data
+from app.schemas.auth import (
+    AuthTokenResponse,
+    LogoutRequest,
+    RefreshTokenRequest,
+    UserLogin,
+    UserRegister,
+)
+from app.services.auth_service import (
+    authenticate_user,
+    logout_session,
+    register_user,
+    rotate_refresh_session,
+)
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
 
-@router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
-def register(payload: UserRegister, db: Session = Depends(get_db)) -> TokenResponse:
-    """Register a new user account and return a JWT access token."""
+@router.post("/register", response_model=AuthTokenResponse, status_code=status.HTTP_201_CREATED)
+def register(payload: UserRegister, db: Session = Depends(get_db)) -> AuthTokenResponse:
+    """Register a user and return short-lived access token plus rotating refresh token."""
     return register_user(db, payload)
 
 
-@router.post("/login", response_model=TokenResponse)
-def login(payload: UserLogin, db: Session = Depends(get_db)) -> TokenResponse:
-    """Authenticate with email and password and return a JWT access token."""
+@router.post("/login", response_model=AuthTokenResponse)
+def login(payload: UserLogin, db: Session = Depends(get_db)) -> AuthTokenResponse:
+    """Authenticate email/password and return access token plus rotating refresh token."""
     return authenticate_user(db, payload)
 
 
-@router.post("/demo", response_model=TokenResponse)
-def demo_login(db: Session = Depends(get_db)) -> TokenResponse:
-    """Sign in to the seeded demo account for frictionless hackathon evaluation."""
-    demo_user = ensure_demo_seed_data(db)
-    token = create_access_token(subject=str(demo_user.id))
-    return TokenResponse(access_token=token, user=UserRead.model_validate(demo_user))
+@router.post("/refresh", response_model=AuthTokenResponse)
+def refresh(payload: RefreshTokenRequest, db: Session = Depends(get_db)) -> AuthTokenResponse:
+    """Rotate a valid refresh token and issue a fresh token pair."""
+    return rotate_refresh_session(db, payload.refresh_token)
 
 
-@router.get("/me", response_model=UserRead)
-def read_me(current_user: User = Depends(get_current_user)) -> UserRead:
-    """Return the authenticated user's profile."""
-    return UserRead.model_validate(current_user)
+@router.post("/logout")
+def logout(
+    payload: LogoutRequest = Body(default_factory=LogoutRequest),
+    db: Session = Depends(get_db),
+    current_user: User | None = Depends(get_optional_current_user),
+) -> dict[str, str]:
+    """Revoke the provided refresh session or all active sessions for the current user."""
+    logout_session(db, refresh_token=payload.refresh_token, current_user=current_user)
+    return {"message": "Logged out successfully."}

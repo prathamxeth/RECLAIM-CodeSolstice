@@ -1,80 +1,88 @@
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field
 
-ScenarioId = Literal[
-    "laptop-crash",
-    "job-loss",
-    "lost-phone",
-    "missed-transport",
-    "something-else",
-]
-SituationStatus = Literal["intake", "assessed", "active", "resolved"]
-FocusMode = Literal["practical", "emotional", "balanced"]
-ActionPriority = Literal["urgent", "next", "later"]
-ActionStatus = Literal["pending", "in_progress", "done", "skipped"]
-
-
-class ContextualQuestion(BaseModel):
-    """Contextual follow-up prompt presented during AI assessment."""
-
-    id: str
-    question: str
-    hint: str | None = None
+SituationStatus = Literal["active", "resolved", "archived"]
+ActionStatus = Literal["pending", "in_progress", "completed", "blocked", "skipped"]
 
 
 class SituationCreate(BaseModel):
-    """Intake payload aligned with frontend IntakeDraft and REST clients."""
+    """Create a new crisis situation."""
 
-    scenario: ScenarioId
-    title: str | None = Field(default=None, max_length=160)
-    description: str = Field(
-        min_length=3,
-        max_length=4000,
-        validation_alias=AliasChoices("description", "situation"),
-    )
-    available_resources: str = Field(
-        default="",
-        max_length=2000,
-        validation_alias=AliasChoices("available_resources", "resources"),
-    )
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(min_length=3, max_length=5000)
+    category: str = Field(min_length=1, max_length=64)
+    urgency: str = Field(min_length=1, max_length=32)
 
 
 class SituationUpdate(BaseModel):
-    """Partial update for a situation."""
+    """Partial update for an owned situation."""
 
-    title: str | None = Field(default=None, min_length=1, max_length=160)
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = Field(default=None, min_length=3, max_length=5000)
+    category: str | None = Field(default=None, min_length=1, max_length=64)
+    urgency: str | None = Field(default=None, min_length=1, max_length=32)
     status: SituationStatus | None = None
-    available_resources: str | None = Field(default=None, max_length=2000)
 
 
-class AssessSituationRequest(BaseModel):
-    """Contextual answers and optional focus preference for situation assessment."""
+class SituationContextUpsert(BaseModel):
+    """Upsert context payload for a situation."""
 
-    answers: dict[str, str] = Field(default_factory=dict)
-    focus_mode: FocusMode | None = None
-
-
-class ReplanSituationRequest(BaseModel):
-    """New circumstance details for dynamic recovery replanning."""
-
-    reason: str = Field(min_length=3, max_length=1000)
-    new_context: str = Field(default="", max_length=2000)
-    focus_mode: FocusMode | None = None
+    available_resources: list[str] | str = Field(default_factory=list)
+    constraints: list[str] | str = Field(default_factory=list)
+    clarification_answers: dict[str, Any] = Field(default_factory=dict)
+    deadline: datetime | None = None
 
 
-class ActionItemUpdate(BaseModel):
-    """Update status, priority, or notes on a checklist action."""
+class SituationContextRead(BaseModel):
+    """Serialized situation context."""
 
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    situation_id: uuid.UUID
+    available_resources: Any
+    constraints: Any
+    clarification_answers: dict[str, Any]
+    deadline: datetime | None
+
+
+class ActionCreate(BaseModel):
+    """Create a manual action item on a situation's checklist."""
+
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=2000)
+    priority: str = Field(default="medium", min_length=1, max_length=32)
+    position: int | None = Field(default=None, ge=0)
+
+
+class ActionUpdate(BaseModel):
+    """Update fields or status on an action item."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=2000)
+    priority: str | None = Field(default=None, min_length=1, max_length=32)
     status: ActionStatus | None = None
-    priority: ActionPriority | None = None
-    notes: str | None = Field(default=None, max_length=1000)
+    position: int | None = Field(default=None, ge=0)
+    blocked_reason: str | None = Field(default=None, max_length=1000)
 
 
-class ActionItemRead(BaseModel):
-    """Serialized action item inside a recovery plan."""
+class ActionEventRead(BaseModel):
+    """Serialized action status transition event."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    action_id: uuid.UUID
+    previous_status: str
+    new_status: str
+    created_at: datetime
+
+
+class ActionRead(BaseModel):
+    """Serialized action item with transition events."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -83,105 +91,122 @@ class ActionItemRead(BaseModel):
     title: str
     description: str
     priority: str
-    order_index: int
     status: str
-    notes: str | None
+    position: int
+    blocked_reason: str | None
     completed_at: datetime | None
     created_at: datetime
-    updated_at: datetime
+    events: list[ActionEventRead] = Field(default_factory=list)
+
+
+class PlanGenerateRequest(BaseModel):
+    """Optional parameters passed to AI plan generation."""
+
+    additional_notes: str | None = Field(default=None, max_length=2000)
+
+
+class ReplanRequest(BaseModel):
+    """Context for AI dynamic replanning."""
+
+    reason: str = Field(default="", max_length=1000)
+    new_constraints: list[str] | str = Field(default_factory=list)
+    additional_notes: str | None = Field(default=None, max_length=2000)
 
 
 class RecoveryPlanRead(BaseModel):
-    """Serialized versioned recovery plan with ordered actions."""
+    """Serialized recovery plan with ordered actions."""
 
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
     situation_id: uuid.UUID
     version: int
-    focus_mode: str
     summary: str
-    replan_reason: str | None
-    is_active: bool
     created_at: datetime
-    actions: list[ActionItemRead] = Field(default_factory=list)
+    actions: list[ActionRead] = Field(default_factory=list)
 
 
 class CheckInCreate(BaseModel):
-    """Emotional follow-up check-in payload."""
+    """Emotional check-in payload."""
 
-    mood_score: int = Field(ge=1, le=5)
-    feeling_label: str = Field(min_length=1, max_length=64)
-    what_helped: str | None = Field(default=None, max_length=1000)
-    reflection: str | None = Field(default=None, max_length=2000)
+    mood: str = Field(min_length=1, max_length=64)
+    optional_feedback: str | None = Field(default=None, max_length=2000)
 
 
 class CheckInRead(BaseModel):
-    """Serialized emotional check-in record."""
+    """Serialized emotional check-in."""
 
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
     situation_id: uuid.UUID
-    user_id: uuid.UUID
-    mood_score: int
-    feeling_label: str
-    what_helped: str | None
-    reflection: str | None
-    created_at: datetime
-
-
-class SourceReferenceRead(BaseModel):
-    """RAG-backed or curated fallback reference citation."""
-
-    model_config = ConfigDict(from_attributes=True)
-
-    id: uuid.UUID
-    situation_id: uuid.UUID
-    plan_id: uuid.UUID | None
-    title: str
-    source_name: str
-    url_or_ref: str
-    excerpt: str
-    relevance_score: float
+    mood: str
+    optional_feedback: str | None
     created_at: datetime
 
 
 class SituationSummary(BaseModel):
-    """Compact situation summary for recovery history lists."""
+    """Compact situation summary for list views."""
 
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
-    scenario: str
     title: str
-    description: str
+    category: str
+    urgency: str
     status: str
     created_at: datetime
     updated_at: datetime
 
 
 class SituationDetail(BaseModel):
-    """Full situation payload including assessment, active plan, history, check-ins, and sources."""
+    """Full situation detail including context, plans, and check-ins."""
 
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
     user_id: uuid.UUID
-    scenario: str
     title: str
     description: str
-    available_resources: str
+    category: str
+    urgency: str
     status: str
-    assessment_summary: str | None
-    practical_concerns: list[str]
-    potential_consequences: list[str]
-    contextual_questions: list[ContextualQuestion]
-    contextual_answers: dict[str, str]
-    safety_disclaimer: str
     created_at: datetime
     updated_at: datetime
-    active_plan: RecoveryPlanRead | None = None
+    context: SituationContextRead | None = None
+    latest_plan: RecoveryPlanRead | None = None
     plans: list[RecoveryPlanRead] = Field(default_factory=list)
-    checkins: list[CheckInRead] = Field(default_factory=list)
-    sources: list[SourceReferenceRead] = Field(default_factory=list)
+    check_ins: list[CheckInRead] = Field(default_factory=list)
+
+
+class DashboardSituationProgress(BaseModel):
+    """Per-situation progress snapshot for recovery history."""
+
+    id: uuid.UUID
+    title: str
+    category: str
+    urgency: str
+    status: str
+    latest_plan_version: int | None
+    total_actions: int
+    completed_actions: int
+    progress_percentage: float
+    latest_mood: str | None
+    updated_at: datetime
+
+
+class DashboardResponse(BaseModel):
+    """Aggregated user recovery dashboard metrics and history summary."""
+
+    total_situations: int
+    active_situations: int
+    resolved_situations: int
+    archived_situations: int
+    total_actions: int
+    completed_actions: int
+    in_progress_actions: int
+    pending_actions: int
+    blocked_actions: int
+    skipped_actions: int
+    overall_progress_percentage: float
+    recovery_history: list[DashboardSituationProgress]
