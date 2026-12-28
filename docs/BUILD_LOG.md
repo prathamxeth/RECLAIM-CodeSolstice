@@ -52,3 +52,6 @@
 - Implemented `frontend/app/intake/page.tsx` and linked `"Get started →"` from `app/page.tsx`.
 - Updated `public/sw.js` to `reclaim-shell-v3` with network-first navigation caching and automatic cleanup of obsolete `reclaim-shell-*` caches.
 - Verified `backend/app/` currently exposes only `GET /health`; `/api/v1/situations` is pending backend implementation.
+
+## 2026-12-29 — Recovery Workspace (`/recovery`)
+- Implemented `frontend/app/recovery/page.tsx` and extended `frontend/lib/recoveryApi.ts`.

@@ -39,3 +39,6 @@
 ## Recovery Analysis Screen (`/analysis`) (2026-12-29)
 - Implemented `frontend/app/analysis/page.tsx`, `frontend/components/AnalysisPixelMatrix.tsx`, and `frontend/lib/recoveryApi.ts`.
 - Added PETERIK-adapted pixel-cross processing stages (Cobalt → Gold → Green), indeterminate loading state, `AbortController` cancellation, retry, and a strictly `NODE_ENV === "development"`-only laptop-crash fixture.
+
+## Recovery Workspace (`/recovery`) (2026-12-29)
+- Implemented `frontend/app/recovery/page.tsx` with editorial checklist rows, completion/undo, derived progress bar, expandable explanations & real RAG sources, and a Cobalt-to-Gold follow-up composer (`"Still need help?"`) with cancellation and retry.
