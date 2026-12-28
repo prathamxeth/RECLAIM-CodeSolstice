@@ -13,8 +13,8 @@ class SituationCreate(BaseModel):
 
     title: str = Field(min_length=1, max_length=200)
     description: str = Field(min_length=3, max_length=5000)
-    category: str = Field(min_length=1, max_length=64)
-    urgency: str = Field(min_length=1, max_length=32)
+    category: str = Field(default="general", min_length=1, max_length=64)
+    urgency: str = Field(default="medium", min_length=1, max_length=32)
 
 
 class SituationUpdate(BaseModel):

@@ -274,6 +274,23 @@ def test_cross_user_isolation_and_openapi_docs(client: TestClient) -> None:
         assert expected in paths
 
 
+def test_minimal_situation_payload_matches_bff_recovery_api(client: TestClient) -> None:
+    headers = _register_headers(client, "minimal-sit@reclaim.app", "Minimal")
+    res = client.post(
+        "/api/v1/situations",
+        headers=headers,
+        json={
+            "title": "Laptop crashed before submission",
+            "description": "Laptop crashed before submission and deadline is tonight.",
+        },
+    )
+    assert res.status_code == 201
+    data = res.json()
+    assert data["category"] == "general"
+    assert data["urgency"] == "medium"
+    assert data["status"] == "active"
+
+
 def test_invalid_request_handling_returns_422(client: TestClient) -> None:
     bad_reg = client.post(
         "/api/v1/auth/register",

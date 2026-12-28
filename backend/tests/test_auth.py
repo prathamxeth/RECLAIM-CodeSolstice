@@ -96,8 +96,8 @@ def test_user_profile_crud_and_token_requirements(client: TestClient) -> None:
     reg = client.post(
         "/api/v1/auth/register",
         json={
-            "name": "Expo User",
-            "email": "expo@reclaim.app",
+            "name": "PWA User",
+            "email": "pwa-user@reclaim.app",
             "password": "password123",
         },
     )
@@ -105,15 +105,15 @@ def test_user_profile_crud_and_token_requirements(client: TestClient) -> None:
 
     me = client.get("/api/v1/users/me", headers=headers)
     assert me.status_code == 200
-    assert me.json()["name"] == "Expo User"
+    assert me.json()["name"] == "PWA User"
 
     patched = client.patch(
         "/api/v1/users/me",
         headers=headers,
-        json={"name": "Expo Updated", "onboarding_completed": True},
+        json={"name": "PWA Updated", "onboarding_completed": True},
     )
     assert patched.status_code == 200
-    assert patched.json()["name"] == "Expo Updated"
+    assert patched.json()["name"] == "PWA Updated"
     assert patched.json()["onboarding_completed"] is True
 
     deleted = client.delete("/api/v1/users/me", headers=headers)
@@ -162,3 +162,26 @@ def test_expired_access_and_refresh_tokens_are_rejected(
         json={"refresh_token": refresh_token},
     )
     assert refresh_res.status_code == 401
+
+
+def test_register_accepts_bff_full_name_and_omitted_name(client: TestClient) -> None:
+    res_full = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "bff-fullname@reclaim.app",
+            "password": "password123",
+            "full_name": "Pratham BFF",
+        },
+    )
+    assert res_full.status_code == 201
+    assert res_full.json()["user"]["name"] == "Pratham BFF"
+
+    res_minimal = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "minimal-user@reclaim.app",
+            "password": "password123",
+        },
+    )
+    assert res_minimal.status_code == 201
+    assert res_minimal.json()["user"]["name"] == "minimal-user"

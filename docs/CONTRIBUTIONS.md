@@ -30,3 +30,11 @@
   - Added `render.yaml` and `backend/Procfile` for Render + Neon PostgreSQL deployment (`alembic upgrade head`, `--proxy-headers`, `/health`).
   - Strengthened `validate_production_security()` in `backend/app/core/config.py` to reject default or `<32`-char `JWT_SECRET_KEY` values in `production`.
   - Added Phase 03 Pytest suites (`backend/tests/test_ai_integration.py`, `backend/tests/test_phase3_readiness.py`) verifying `AI_SERVICE_URL` HTTP dispatch/timeout/`503` fallback, Neon SSL URL normalization, log privacy, and Expo E2E smoke flow (`14/14` passing).
+- **Next.js PWA + BFF Backend Cleanup (2026-12-29):**
+  - Inspected `origin/integration/pwa-fullstack` (`14947fc`) to align with the Next.js BFF (`httpOnly` cookies inside Next.js, server-to-server `Authorization: Bearer` forwarding, and `/api/v1/auth/refresh` rotation on `401`).
+  - Removed obsolete Expo/native assumptions from `backend/.env.example`, docstrings (`backend/app/models/user.py`, `backend/app/schemas/auth.py`), and tests (`backend/tests/test_auth.py`, `backend/tests/test_phase3_readiness.py`) while preserving all 8 DB models, Alembic migration `d45cbc638d53`, `503` AI boundary, and Render/Neon configs.
+  - Added BFF proxy refresh + configurable `CORS_ORIGINS` verification (`15/15` Pytest passing).
+- **PWA/BFF OpenAPI Audit & AI Contract Hardening (2026-12-29):**
+  - Audited `origin/integration/pwa-fullstack` (`14947fc`) against live Render OpenAPI (`https://reclaim-codesolstice.onrender.com/openapi.json`): updated `UserRegister` to accept `full_name` (or `name`, optional with email-prefix fallback) and `SituationCreate` to default `category="general"` and `urgency="medium"`.
+  - Documented that `sendFollowUpQuestion` in `frontend/lib/recoveryApi.ts` currently targets `POST /api/v1/situations/{id}/replan`; deferred any dedicated non-mutating `/follow-up` endpoint pending Pratham/Ayush contract alignment.
+  - Added optional `AI_SERVICE_API_KEY` (`Authorization: Bearer`) support and full `AI_SERVICE_URL` HTTP contract docstrings in `backend/app/services/ai_service.py`, `backend/.env.example`, and `render.yaml`; verified `17/17` Pytest passing and live Render `/health` + `/openapi.json`.

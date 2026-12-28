@@ -1,3 +1,48 @@
+"""AI/RAG service boundary and HTTP adapter contract.
+
+Upstream HTTP Contract (configured via ``AI_SERVICE_URL``):
+- ``POST {AI_SERVICE_URL}/plan``
+  - Headers: ``Content-Type: application/json`` and optional
+    ``Authorization: Bearer <AI_SERVICE_API_KEY>`` when ``AI_SERVICE_API_KEY`` is set.
+  - Timeout: ``AI_SERVICE_TIMEOUT_SECONDS`` (default ``20.0`` seconds).
+  - Request JSON::
+
+      {
+        "situation": {"id": "...", "title": "...", "description": "...", "category": "...", "urgency": "..."},
+        "context": {
+          "available_resources": [...],
+          "constraints": [...],
+          "clarification_answers": {...},
+          "deadline": "ISO-8601 | null"
+        },
+        "additional_notes": "string | null"
+      }
+
+  - Response JSON (200 OK)::
+
+      {
+        "summary": "Non-diagnostic recovery plan overview",
+        "actions": [
+          {"title": "...", "description": "...", "priority": "high|medium|low", "position": 0}
+        ]
+      }
+
+- ``POST {AI_SERVICE_URL}/replan``
+  - Same headers, timeout, and response JSON as ``/plan``.
+  - Request JSON adds ``completed_actions``, ``reason``, and ``new_constraints``.
+
+Error Schema Returned by FastAPI (503 Service Unavailable):
+- Triggered whenever ``AI_SERVICE_URL`` is unset, the upstream call times out,
+  returns a non-2xx HTTP status, or returns an invalid payload::
+
+      {
+        "detail": {
+          "code": "ai_service_unavailable",
+          "message": "AI recovery planning service ..."
+        }
+      }
+"""
+
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -81,9 +126,21 @@ class UnconfiguredAIService:
 class RemoteHTTPAIService:
     """HTTP adapter for Pratham's AI/RAG service when AI_SERVICE_URL is configured."""
 
-    def __init__(self, base_url: str, timeout_seconds: float = 20.0) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        timeout_seconds: float = 20.0,
+        api_key: str = "",
+    ) -> None:
         self.base_url = base_url.rstrip("/")
         self.timeout_seconds = timeout_seconds
+        self.api_key = api_key.strip()
+
+    def _build_headers(self) -> dict[str, str]:
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        return headers
 
     def _serialize_context(self, context: SituationContext | None) -> dict[str, Any] | None:
         if context is None:
@@ -100,6 +157,7 @@ class RemoteHTTPAIService:
             response = httpx.post(
                 f"{self.base_url}{path}",
                 json=payload,
+                headers=self._build_headers(),
                 timeout=self.timeout_seconds,
             )
             response.raise_for_status()
@@ -193,5 +251,6 @@ def get_ai_service() -> RecoveryAIService:
         return RemoteHTTPAIService(
             base_url=settings.ai_service_url,
             timeout_seconds=settings.ai_service_timeout_seconds,
+            api_key=settings.ai_service_api_key,
         )
     return UnconfiguredAIService()

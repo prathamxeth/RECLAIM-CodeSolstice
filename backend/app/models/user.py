@@ -39,7 +39,7 @@ class User(Base):
 
 
 class RefreshSession(Base):
-    """Revocable refresh token session for native JWT rotation."""
+    """Revocable refresh token session for Bearer JWT rotation."""
 
     __tablename__ = "refresh_sessions"
 
