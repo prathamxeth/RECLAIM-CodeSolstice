@@ -27,3 +27,34 @@
 - Extended `backend/app/integrations/config.py` for Gemini model/temperature/base URL and `LLM_API_KEY` / `GEMINI_API_KEY` alias support.
 - Implemented `backend/app/integrations/llm_provider.py` (`BaseLLMProvider`, `GeminiLLMProvider`, `get_llm_provider`, `generate_with_fallback`) with structured JSON parsing, Pydantic validation, retry on `429`/`5xx`/timeouts, and deterministic fallback support.
 - Added `httpx.MockTransport` unit tests in `backend/tests/test_integrations.py` and verified `pytest -v` (`12 passed`).
+
+## 2026-12-28 — Phase 01: Backend Environment Setup (`feature/backend` — Sumit)
+- Cloned `RECLAIM-CodeSolstice`, fetched all remote branches, and branched `feature/backend` from `origin/develop`.
+- Created Python 3.12.10 virtual environment (`backend/.venv`) and installed all dependencies from `backend/requirements.txt`.
+- Copied `.env.example` and `backend/.env.example` to local `.env` and `backend/.env`.
+- Started Docker Desktop and PostgreSQL 16 + `pgvector` (`reclaim-postgres`) via `docker compose up -d db` (resolved a local host port `5432` conflict by stopping an unrelated idle container `trumenu-postgres`).
+- Enabled and verified `pgvector` (`1.0.0`) in `reclaim_db` and verified SQLAlchemy `check_database_connection()` (`True`).
+- Initialized Alembic in `backend/` (`backend/alembic.ini`, `backend/alembic/`) configured to read `settings.database_url`, and verified `alembic current` with no application tables created.
+- Verified Uvicorn FastAPI startup, `/health`, `/docs`, CORS preflight headers, console logging, and `pytest -v` (`1 passed`).
+
+## 2026-12-28 — Phase 02: Database Schema, JWT Auth, and Core Recovery APIs (`feature/backend` — Sumit)
+- Added `PyJWT`, `bcrypt`, and `email-validator` to `backend/requirements.txt` and updated `backend/.env.example`, `backend/app/core/config.py`, `backend/app/core/database.py`, and `backend/app/core/security.py`.
+- Created SQLAlchemy ORM models (`users`, `situations`, `recovery_plans`, `action_items`, `emotional_checkins`, `source_references`) and applied Alembic migration `301e925645a0` to `reclaim_db`.
+- Implemented `/api/v1/auth` (`/register`, `/login`, `/demo`, `/me`), `/api/v1/situations` (intake, list/history, detail, update, `/assess`, `/replan`, `/checkins`), and `/api/v1/actions/{action_id}`.
+- Added deterministic recovery adapter (`DeterministicRecoveryAdapter`) with non-diagnostic safety disclaimers and `backend/scripts/seed_demo.py` seeding `demo@reclaim.app` with `laptop-crash` and `job-loss` scenarios.
+- Added Pytest fixtures and tests (`test_auth.py`, `test_recovery_flow.py`); verified `6 passed` and live FastAPI + PostgreSQL responses.
+
+
+## 2026-12-28 — Phase 02 Refactor: Expo/Native 8-Table Schema, Refresh Auth, and `503` AI Boundary (`feature/backend` — Sumit)
+- Replaced earlier Phase 02 schema with 8 normalized PostgreSQL tables (`users`, `refresh_sessions`, `situations`, `situation_context`, `recovery_plans`, `actions`, `action_events`, `check_ins`) under clean Alembic migration `d45cbc638d53`.
+- Implemented native Bearer JWT + rotating `refresh_sessions` auth (`/register`, `/login`, `/refresh`, `/logout`) and `/api/v1/users/me` (GET/PATCH/DELETE).
+- Implemented `/api/v1/situations`, `/context`, `/plan`, `/replan`, `/actions`, `/check-ins`, and `/api/v1/dashboard` with strict cross-user ownership checks and Render/Neon PostgreSQL URL normalization.
+- Removed `DeterministicRecoveryAdapter`; `POST /plan` and `POST /replan` now return `503 Service Unavailable` until Pratham's AI/RAG service is connected.
+- Removed obsolete web-browser CORS defaults (`CORS_ORIGINS` empty by default, `allow_credentials=False`), added production `JWT_SECRET_KEY` startup validation and structured `500` error handling without sensitive log exposure.
+- Verified clean Alembic upgrade from scratch, `8/8` Pytest pass (including token expiration and `422` validation tests), and live PostgreSQL persistence across all core tables.
+
+## 2026-12-28 — Phase 03: Integration Readiness & Render/Neon Deployment Prep (`feature/backend` — Sumit)
+- Inspected `origin/feature/ai-rag` (`5a97d42`) and `origin/feature/frontend` (`78cc313`); retained `503` AI boundary as no live AI service is pushed yet.
+- Added root `render.yaml` and `backend/Procfile` for Render + Neon PostgreSQL deployment (`alembic upgrade head`, `uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers`, `/health`).
+- Hardened `validate_production_security()` in `backend/app/core/config.py` to enforce >=32-character non-default `JWT_SECRET_KEY` in production.
+- Added `backend/tests/test_ai_integration.py` and `backend/tests/test_phase3_readiness.py`; verified `14/14` Pytest tests passing and `/openapi.json` (`15` paths).

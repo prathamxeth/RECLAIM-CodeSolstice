@@ -28,3 +28,28 @@
   - Extended `backend/app/integrations/config.py` with `llm_model`, `llm_base_url`, `llm_temperature`, and `LLM_API_KEY` / `GEMINI_API_KEY` `SecretStr` support.
   - Implemented `backend/app/integrations/llm_provider.py` (`BaseLLMProvider`, `GeminiLLMProvider`, `LLMResult`, `get_llm_provider()`, `generate_with_fallback()`) using `httpx` REST calls (`x-goog-api-key` header), structured JSON validation, transient `429`/`5xx`/timeout retries, and deterministic fallback handling.
   - Added 4 Gemini connector unit tests in `backend/tests/test_integrations.py` using `httpx.MockTransport` (`12 passed` total).
+
+## `feature/backend` — Sumit
+- **Phase 01 Backend Environment & Database Setup (2026-12-28):**
+  - Created `feature/backend` branch from `origin/develop`.
+  - Set up Python 3.12 virtual environment (`backend/.venv`) and installed dependencies from `backend/requirements.txt`.
+  - Configured local `.env` and `backend/.env` from `.env.example` templates (kept untracked).
+  - Initialized Alembic configuration (`backend/alembic.ini`, `backend/alembic/env.py`, `backend/alembic/README`, `backend/alembic/script.py.mako`, `backend/alembic/versions/.gitkeep`) wired to `app.core.config.get_settings().database_url` with no application tables created.
+  - Started PostgreSQL 16 + `pgvector` container via `docker-compose.yml` and verified database connectivity, `pgvector` (`1.0.0`), Alembic readiness, FastAPI (`/health`, `/docs`, CORS, logging), and `pytest`.
+- **Phase 02 Database Schema, JWT Auth & Core Recovery APIs (2026-12-28):**
+  - Implemented SQLAlchemy ORM models (`User`, `Situation`, `RecoveryPlan`, `ActionItem`, `EmotionalCheckIn`, `SourceReference`) and generated/applied Alembic migration `301e925645a0` (`alembic upgrade head`) in `reclaim_db`.
+  - Implemented JWT authentication (`/api/v1/auth/register`, `/login`, `/demo`, `/me`) using `PyJWT` and `bcrypt`.
+  - Implemented situation intake, contextual assessment, versioned dynamic replanning, action tracking, emotional check-in, and source reference endpoints (`/api/v1/situations`, `/api/v1/actions`) aligned with `frontend/types/recovery.ts`.
+  - Added deterministic recovery adapter interface (`app/services/recovery_ai_adapter.py`) with non-diagnostic safety metadata and `backend/scripts/seed_demo.py` (`demo@reclaim.app`).
+  - Added Pytest coverage (`backend/tests/test_auth.py`, `backend/tests/test_recovery_flow.py`, `backend/tests/conftest.py`).
+- **Expo/Native Architecture Refactor (2026-12-28):**
+  - Refactored schema into 8 normalized PostgreSQL tables (`users`, `refresh_sessions`, `situations`, `situation_context`, `recovery_plans`, `actions`, `action_events`, `check_ins`) with Alembic migration `d45cbc638d53`.
+  - Implemented short-lived JWT access tokens + rotating revocable `refresh_sessions` (`/api/v1/auth/register`, `/login`, `/refresh`, `/logout`) and user profile CRUD (`/api/v1/users/me`).
+  - Implemented `/api/v1/situations`, `/context`, `/plan`, `/replan` (preserving completed actions), `/actions` (manual creation, reopening, `action_events` audit log), `/check-ins`, and `/api/v1/dashboard` progress calculations.
+  - Replaced mock plan generation with explicit `503 Service Unavailable` boundary (`RecoveryAIService` hook in `app/services/ai_service.py`) until Pratham's AI/RAG service is connected.
+  - Removed obsolete web CORS defaults, added production secret validation and structured `500` handling, and verified `8/8` Pytest tests plus live PostgreSQL persistence.
+- **Phase 03 Integration Readiness & Render/Neon Deployment Prep (2026-12-28):**
+  - Inspected `origin/feature/ai-rag` (`5a97d42`, no live AI service pushed yet) and `origin/feature/frontend` (`78cc313`, Expo React Native app) without merging or editing teammate files.
+  - Added `render.yaml` and `backend/Procfile` for Render + Neon PostgreSQL deployment (`alembic upgrade head`, `--proxy-headers`, `/health`).
+  - Strengthened `validate_production_security()` in `backend/app/core/config.py` to reject default or `<32`-char `JWT_SECRET_KEY` values in `production`.
+  - Added Phase 03 Pytest suites (`backend/tests/test_ai_integration.py`, `backend/tests/test_phase3_readiness.py`) verifying `AI_SERVICE_URL` HTTP dispatch/timeout/`503` fallback, Neon SSL URL normalization, log privacy, and Expo E2E smoke flow (`14/14` passing).

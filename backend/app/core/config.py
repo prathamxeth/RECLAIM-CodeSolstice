@@ -1,6 +1,8 @@
 from functools import lru_cache
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+_DEV_JWT_FALLBACK = "reclaim-dev-secret-change-in-production"
+
 
 class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
@@ -8,10 +10,16 @@ class Settings(BaseSettings):
     app_name: str = "RECLAIM — CodeSolstice API"
     app_env: str = "development"
     log_level: str = "INFO"
-    cors_origins: str = "http://localhost:3000"
+    cors_origins: str = ""
     database_url: str = (
         "postgresql+psycopg://reclaim:reclaim_dev_password@localhost:5432/reclaim_db"
     )
+    jwt_secret_key: str = _DEV_JWT_FALLBACK
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = 15
+    refresh_token_expire_days: int = 30
+    ai_service_url: str = ""
+    ai_service_timeout_seconds: float = 20.0
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -22,6 +30,16 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    def validate_production_security(self) -> None:
+        """Fail fast in production if insecure or weak JWT defaults remain."""
+        if self.app_env.lower() == "production":
+            secret = self.jwt_secret_key.strip()
+            if secret == _DEV_JWT_FALLBACK or len(secret) < 32:
+                raise ValueError(
+                    "JWT_SECRET_KEY must be at least 32 characters and not use the "
+                    "development default in production."
+                )
 
 
 @lru_cache
