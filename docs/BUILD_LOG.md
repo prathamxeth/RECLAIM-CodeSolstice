@@ -33,3 +33,17 @@
 - Preserved native Expo React Native work on `archive/native-expo` (`ae7a3ab`).
 - Rebuilt `frontend/` with Next.js App Router, React, TypeScript (strict), Tailwind CSS, `motion`, ESLint, and Prettier.
 - Configured PWA manifest (`app/manifest.ts`), safe app-shell service worker (`public/sw.js`), offline fallback (`app/offline/page.tsx`), and `NEXT_PUBLIC_API_URL` in `frontend/.env.example`.
+
+## 2026-12-29 — Design Reset: Editorial & Pixel-Cross Welcome Screen
+- Removed mascot assets and generated typographic RECLAIM PWA icons (`icon-192.png`, `icon-512.png`, `apple-touch-icon.png`).
+- Implemented light (`#F6F5F3`) and dark (`#181818`) design tokens, `ThemeProvider`, `PixelCrossGrid`, and the Welcome screen (`app/page.tsx`).
+
+## 2026-12-29 — Brand Identity Update: Cobalt & Gold
+- Exported standalone R-glyph PWA icons and transparent `RECLAIM` wordmark from approved brand assets.
+- Updated `globals.css`, `layout.tsx`, `PixelCrossGrid.tsx`, `page.tsx`, and `sw.js` (`reclaim-shell-v2`) to RECLAIM's Cobalt & Gold identity.
+
+## 2026-12-29 — PETERIK Motion System, Splash & Custom Cursor
+- Centralized PETERIK-adapted motion tokens in `frontend/lib/motion.ts`.
+- Added `SplashScreen.tsx` and `CustomCursor.tsx`, wired into `app/page.tsx` and `app/layout.tsx`.
+- Fixed React hydration error `#418` in `SplashScreen.tsx` and `ThemeProvider.tsx` by deferring `sessionStorage`, `localStorage`, and `matchMedia` reads until after mount.
+- Verified production build in Chrome across Dark (`1440x900`) and Light (`390x844`) modes with zero hydration or application console errors.

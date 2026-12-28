@@ -1,5 +1,11 @@
-const SHELL_CACHE = "reclaim-shell-v1";
-const SHELL_ASSETS = ["/", "/offline", "/icon-192.png", "/icon-512.png"];
+const SHELL_CACHE = "reclaim-shell-v2";
+const SHELL_ASSETS = [
+  "/",
+  "/offline",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/reclaim-wordmark.png",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

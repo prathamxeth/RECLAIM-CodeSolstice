@@ -18,3 +18,16 @@
 ## Phase 00 — Strategic Reset to Next.js PWA (2026-12-29)
 - Archived native Expo React Native work to `archive/native-expo` and rebuilt `frontend/` as a clean Next.js App Router PWA (`app/manifest.ts`, `public/sw.js`, `app/offline/page.tsx`, `ServiceWorkerRegister.tsx`) with `motion` and `prettier`.
 - Preserved approved mascot source assets in `frontend/public/mascot/`.
+
+## Design Reset — PETERIK-Inspired Editorial & Pixel-Cross System (2026-12-29)
+- Adapted Pratham's pre-existing PETERIK light/dark design system (editorial serif + sans typography, pixel-cross grid visual language, and `#D71912` / `#FFD400` / `#20C4DF` / `#22C55E` palette) for RECLAIM.
+- Removed previous mascot assets and implemented the typographic RECLAIM wordmark, `PixelCrossGrid`, `ThemeProvider`, and Welcome screen (`app/page.tsx`) using `motion` and Google Fonts (`Instrument Serif`, `Inter`, `Oswald`).
+
+## Brand Identity Update — Cobalt & Gold R-Glyph & Wordmark (2026-12-29)
+- Replaced temporary red typographic icons/wordmark with the approved standalone R-glyph (`icon-192.png`, `icon-512.png`, `apple-touch-icon.png`) and transparent `RECLAIM` wordmark (`reclaim-wordmark.png`).
+- Replaced PETERIK's red/cyan/yellow brand palette with RECLAIM's Cobalt (`#2954D1` light / `#5275F0` dark) and Golden Yellow (`#FFC94A`) tokens in `app/globals.css`, `PixelCrossGrid.tsx`, and `app/page.tsx`.
+- Bumped service worker cache to `reclaim-shell-v2` in `public/sw.js`.
+
+## PETERIK Motion System & Signature Custom Cursor (2026-12-29)
+- Reused PETERIK's `cubic-bezier(0.22, 1, 0.36, 1)` spring easing and `160ms`/`240ms`/`320ms` reveal/collapse/expand timings from `PETERIK/frontend/src/livescript-design.css` in `frontend/lib/motion.ts`.
+- Implemented `SplashScreen.tsx` (plays once per fresh session via `sessionStorage`, Cobalt & Gold pixel-cross illumination, R glyph + wordmark blur-to-focus reveal) and `CustomCursor.tsx` (fine-pointer-only Cobalt cross → Golden sparkle on interactive elements, preserving native cursors for inputs/disabled/touch/reduced-motion).

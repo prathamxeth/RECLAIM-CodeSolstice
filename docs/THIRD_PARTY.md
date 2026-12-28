@@ -15,3 +15,4 @@
 ## Infrastructure
 - PostgreSQL 16 + pgvector (`pgvector/pgvector:pg16` Docker image)
 - GitHub Actions
+- Google Fonts: `Instrument Serif`, `Inter`, `Oswald` (via `next/font/google`)
