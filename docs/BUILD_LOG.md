@@ -55,3 +55,6 @@
 
 ## 2026-12-29 — Recovery Workspace (`/recovery`)
 - Implemented `frontend/app/recovery/page.tsx` and extended `frontend/lib/recoveryApi.ts`.
+
+## 2026-12-29 — Dashboard (`/dashboard`) & Recovery Completion
+- Implemented `frontend/app/dashboard/page.tsx` and completion flow in `frontend/app/recovery/page.tsx`.

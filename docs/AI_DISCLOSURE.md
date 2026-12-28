@@ -42,3 +42,7 @@
 
 ## Recovery Workspace (`/recovery`) (2026-12-29)
 - Implemented `frontend/app/recovery/page.tsx` with editorial checklist rows, completion/undo, derived progress bar, expandable explanations & real RAG sources, and a Cobalt-to-Gold follow-up composer (`"Still need help?"`) with cancellation and retry.
+
+## Dashboard (`/dashboard`) & Recovery Completion (2026-12-29)
+- Implemented `frontend/app/dashboard/page.tsx` with Active/Resolved segmented navigation, editorial situation rows, derived progress, `Continue recovery`, and `Reopen` support.
+- Added Recovery Completion state (`"Look how far you've come."` + green pixel-cross checkmark) to `frontend/app/recovery/page.tsx`.

@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { motion, useReducedMotion } from "motion/react";
+import { AnalysisPixelMatrix } from "@/components/AnalysisPixelMatrix";
 import { useTheme } from "@/components/ThemeProvider";
 import { blurToFocus, PETERIK_EASE, softFadeUp } from "@/lib/motion";
 import {
@@ -93,12 +94,24 @@ export default function RecoveryPage() {
     }
   };
 
+  const handleMarkResolved = () => {
+    if (!plan) return;
+    const next: RecoveryPlanResponse = { ...plan, status: "resolved" };
+    setPlan(next);
+    try {
+      sessionStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // sessionStorage unavailable
+    }
+  };
+
   const completedCount = plan
     ? plan.actions.filter((a) => a.completed).length
     : 0;
   const totalCount = plan ? plan.actions.length : 0;
   const progressPct =
     totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+  const allCompleted = totalCount > 0 && completedCount === totalCount;
 
   return (
     <div className="flex min-h-dvh flex-col justify-between px-6 py-6 sm:px-10 sm:py-8 lg:px-16 lg:py-10">
@@ -193,6 +206,41 @@ export default function RecoveryPage() {
                   </div>
                 </div>
               </div>
+
+              {allCompleted && (
+                <div className="border-b border-[var(--border)] py-6 space-y-4">
+                  <AnalysisPixelMatrix stage="ready" isIndeterminate={false} />
+                  <h3 className="font-[family-name:var(--font-serif)] text-3xl text-[var(--text)]">
+                    Look how far <span className="italic">you&apos;ve come.</span>
+                  </h3>
+                  <p className="text-sm text-[var(--text-secondary)]">
+                    {completedCount} of {totalCount} actions completed.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-3">
+                    {plan.status !== "resolved" && (
+                      <button
+                        type="button"
+                        onClick={handleMarkResolved}
+                        className="rounded-full bg-[var(--success)] px-4 py-2 text-xs font-medium text-white"
+                      >
+                        Mark as resolved
+                      </button>
+                    )}
+                    <Link
+                      href="/dashboard"
+                      className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-xs font-medium text-[var(--text)]"
+                    >
+                      Return to dashboard
+                    </Link>
+                    <Link
+                      href="/intake"
+                      className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-xs font-medium text-[var(--text)]"
+                    >
+                      Start another situation
+                    </Link>
+                  </div>
+                </div>
+              )}
 
               {/* Clean Editorial Checklist Rows */}
               <ul className="divide-y divide-[var(--border)]">

@@ -23,6 +23,8 @@ export interface RecoveryPlanResponse {
   id: string;
   title: string;
   summary?: string;
+  status?: "active" | "resolved";
+  createdAt?: string;
   stage: AnalysisStage;
   actions: RecoveryActionItem[];
   isDevFixture?: boolean;
@@ -33,6 +35,8 @@ export const DEV_LAPTOP_CRASH_FIXTURE: RecoveryPlanResponse = {
   title: "Laptop crashed before submission",
   summary:
     "Immediate steps to recover your work, secure an alternate device, and communicate with your instructor.",
+  status: "active",
+  createdAt: new Date().toISOString(),
   stage: "ready",
   isDevFixture: true,
   actions: [
