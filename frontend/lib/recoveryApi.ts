@@ -69,13 +69,10 @@ export async function analyzeSituation(
   description: string,
   signal?: AbortSignal
 ): Promise<RecoveryPlanResponse> {
-  const apiBase =
-    process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-
-  const response = await fetch(`${apiBase}/api/v1/situations`, {
+  const response = await fetch("/api/proxy/situations", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ description }),
+    body: JSON.stringify({ title: description.slice(0, 80), description }),
     signal,
   });
 
@@ -91,15 +88,12 @@ export async function sendFollowUpQuestion(
   question: string,
   signal?: AbortSignal
 ): Promise<{ answer: string; sources?: RecoverySource[] }> {
-  const apiBase =
-    process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-
   const response = await fetch(
-    `${apiBase}/api/v1/situations/${encodeURIComponent(situationId)}/follow-up`,
+    `/api/proxy/situations/${encodeURIComponent(situationId)}/replan`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question }),
+      body: JSON.stringify({ reason: question }),
       signal,
     }
   );

@@ -46,3 +46,8 @@
 ## Dashboard (`/dashboard`) & Recovery Completion (2026-12-29)
 - Implemented `frontend/app/dashboard/page.tsx` with Active/Resolved segmented navigation, editorial situation rows, derived progress, `Continue recovery`, and `Reopen` support.
 - Added Recovery Completion state (`"Look how far you've come."` + green pixel-cross checkmark) to `frontend/app/recovery/page.tsx`.
+
+## Full-Stack BFF Integration (`integration/pwa-fullstack`) (2026-12-29)
+- Merged `origin/feature/backend` into `integration/pwa-fullstack` while preserving the Next.js PWA frontend.
+- Implemented Next.js server-side BFF auth & API proxy (`app/api/auth/{login,register,logout,me}/route.ts` and `app/api/proxy/[...path]/route.ts`) with `HttpOnly`, `SameSite=Lax` cookies, refresh-token rotation, and same-origin CSRF checks targeting `BACKEND_API_URL=https://reclaim-codesolstice.onrender.com`.
+- Added minimal editorial `/login` screen (`app/login/page.tsx`).

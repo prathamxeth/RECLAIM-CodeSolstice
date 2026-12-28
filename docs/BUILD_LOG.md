@@ -58,3 +58,7 @@
 
 ## 2026-12-29 — Dashboard (`/dashboard`) & Recovery Completion
 - Implemented `frontend/app/dashboard/page.tsx` and completion flow in `frontend/app/recovery/page.tsx`.
+
+## 2026-12-29 — Full-Stack BFF Integration (`integration/pwa-fullstack`)
+- Merged `origin/feature/backend` (`e5a2a9e`) into `integration/pwa-fullstack`.
+- Added Next.js BFF auth & proxy routes and `/login` screen; verified `npm run lint`, `npx tsc --noEmit`, `npm run build`, and live Render `/health` + `/openapi.json`.
