@@ -15,6 +15,7 @@ from app.services.ai_service import AIServiceUnavailableError
 
 settings = get_settings()
 setup_logging(settings.log_level)
+settings.validate_production_security()
 logger = logging.getLogger(__name__)
 
 app = FastAPI(
@@ -24,13 +25,14 @@ app = FastAPI(
     redoc_url="/redoc",
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origin_list,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+if settings.cors_origin_list:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origin_list,
+        allow_credentials=False,
+        allow_methods=["*"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
 
 
 @app.exception_handler(AIServiceUnavailableError)
@@ -45,6 +47,29 @@ async def ai_service_unavailable_handler(
             "detail": {
                 "code": "ai_service_unavailable",
                 "message": str(exc),
+            }
+        },
+    )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(
+    request: Request,
+    exc: Exception,
+) -> JSONResponse:
+    """Return a structured 500 error without exposing sensitive payloads or stack traces."""
+    logger.error(
+        "Unhandled error type=%s method=%s path=%s",
+        type(exc).__name__,
+        request.method,
+        request.url.path,
+    )
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={
+            "detail": {
+                "code": "internal_server_error",
+                "message": "An unexpected internal error occurred.",
             }
         },
     )

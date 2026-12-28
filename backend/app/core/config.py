@@ -1,6 +1,8 @@
 from functools import lru_cache
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+_DEV_JWT_FALLBACK = "reclaim-dev-secret-change-in-production"
+
 
 class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
@@ -8,11 +10,11 @@ class Settings(BaseSettings):
     app_name: str = "RECLAIM — CodeSolstice API"
     app_env: str = "development"
     log_level: str = "INFO"
-    cors_origins: str = "http://localhost:3000,http://localhost:8081,http://localhost:19006"
+    cors_origins: str = ""
     database_url: str = (
         "postgresql+psycopg://reclaim:reclaim_dev_password@localhost:5432/reclaim_db"
     )
-    jwt_secret_key: str = "reclaim-dev-secret-change-in-production"
+    jwt_secret_key: str = _DEV_JWT_FALLBACK
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 15
     refresh_token_expire_days: int = 30
@@ -28,6 +30,11 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    def validate_production_security(self) -> None:
+        """Fail fast in production if insecure development defaults remain."""
+        if self.app_env.lower() == "production" and self.jwt_secret_key == _DEV_JWT_FALLBACK:
+            raise ValueError("JWT_SECRET_KEY must be set to a strong secret in production.")
 
 
 @lru_cache
