@@ -52,7 +52,7 @@ class UserUpdate(BaseModel):
 
 
 class AuthTokenResponse(BaseModel):
-    """Native-compatible JWT access token and rotating refresh token payload."""
+    """Bearer JWT access token and rotating refresh token payload for BFF auth."""
 
     access_token: str
     refresh_token: str

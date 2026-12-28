@@ -53,3 +53,9 @@
   - Verified Neon/Render SSL URL normalization, `APP_ENV=production` weak-secret rejection, log privacy (no secrets or situation descriptions logged), and Expo E2E smoke flow (`test_phase3_readiness.py`).
   - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `14 passed`.
   - Verified live `/openapi.json` export (`0.3.0`, `15` paths).
+
+## Next.js PWA + BFF Backend Cleanup (`feature/backend`, 2026-12-29)
+- **AI Assistant Used:** Antigravity assisted Sumit with inspecting `origin/integration/pwa-fullstack` (`14947fc`), removing obsolete Expo/native assumptions from backend config/docstrings/tests, and adding Next.js BFF proxy + configurable `CORS_ORIGINS` tests without altering the 8-table Neon schema, Alembic `d45cbc638d53`, or `503` AI boundary.
+- **Verification Performed:**
+  - Verified zero remaining Expo/native assumptions in `backend/` and `render.yaml`.
+  - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `15 passed` (including `test_bff_end_to_end_smoke_flow_and_log_privacy` and `test_bff_proxy_refresh_flow_and_cors_configuration`).

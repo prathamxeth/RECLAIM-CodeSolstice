@@ -96,8 +96,8 @@ def test_user_profile_crud_and_token_requirements(client: TestClient) -> None:
     reg = client.post(
         "/api/v1/auth/register",
         json={
-            "name": "Expo User",
-            "email": "expo@reclaim.app",
+            "name": "PWA User",
+            "email": "pwa-user@reclaim.app",
             "password": "password123",
         },
     )
@@ -105,15 +105,15 @@ def test_user_profile_crud_and_token_requirements(client: TestClient) -> None:
 
     me = client.get("/api/v1/users/me", headers=headers)
     assert me.status_code == 200
-    assert me.json()["name"] == "Expo User"
+    assert me.json()["name"] == "PWA User"
 
     patched = client.patch(
         "/api/v1/users/me",
         headers=headers,
-        json={"name": "Expo Updated", "onboarding_completed": True},
+        json={"name": "PWA Updated", "onboarding_completed": True},
     )
     assert patched.status_code == 200
-    assert patched.json()["name"] == "Expo Updated"
+    assert patched.json()["name"] == "PWA Updated"
     assert patched.json()["onboarding_completed"] is True
 
     deleted = client.delete("/api/v1/users/me", headers=headers)

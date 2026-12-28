@@ -39,3 +39,8 @@
 - Added root `render.yaml` and `backend/Procfile` for Render + Neon PostgreSQL deployment (`alembic upgrade head`, `uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers`, `/health`).
 - Hardened `validate_production_security()` in `backend/app/core/config.py` to enforce >=32-character non-default `JWT_SECRET_KEY` in production.
 - Added `backend/tests/test_ai_integration.py` and `backend/tests/test_phase3_readiness.py`; verified `14/14` Pytest tests passing and `/openapi.json` (`15` paths).
+
+## 2026-12-29 — Next.js PWA + BFF Backend Cleanup (`feature/backend` — Sumit)
+- Inspected `origin/integration/pwa-fullstack` (`14947fc`) to confirm Next.js BFF auth cookie handling and server-to-server `Authorization: Bearer` proxying to FastAPI `/api/v1/*`.
+- Removed obsolete Expo/native wording from `backend/.env.example`, `backend/app/models/user.py`, `backend/app/schemas/auth.py`, `backend/tests/test_auth.py`, and `backend/tests/test_phase3_readiness.py` while documenting `CORS_ORIGINS` for direct web requests.
+- Preserved all 8 normalized tables (`d45cbc638d53`), rotating refresh sessions, `503` AI boundary, and Render/Neon deployment configs (`render.yaml`, `backend/Procfile`); verified `15/15` Pytest tests passing.
