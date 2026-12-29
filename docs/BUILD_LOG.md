@@ -97,3 +97,17 @@
 - Audited `CheckInCreate` / `CheckInRead` (`POST/GET /api/v1/situations/{id}/check-ins`) and confirmed full compatibility with Spark's 12 moods and optional reflections.
 - Local checks: `backend/.venv/bin/pytest -v` -> 44 passed, 1 failed (`test_cors_headers_on_health_endpoint` due to local `.env` CORS origin config); `npm run lint`, `npx tsc --noEmit`, and `npm run build` -> 0 errors (16 routes).
 - Live E2E (`http://localhost:3000` -> Render): Registration (`201`), `/dashboard` (`200`), session restoration, Spark mood selection (`Anxious`), and mobile dark mode (`390x844`, 0 overflow, 0 console/hydration errors) passed. `/analysis` SSE stream reached Render but failed on `"AI generation service is currently unavailable."` / `"Failed to persist recovery plan."` because live Render has not yet been deployed with `integration/reclaim-final` (`persist-plan`).
+
+## 2026-12-29 — Phase 09C Audit & Atomic `persist-plan` Endpoint (`feature/backend` — Sumit)
+- Audited `origin/feature/ai-rag` (`23e7f33`, `frontend/app/api/ai/stream/route.ts`) against `feature/backend` models and services.
+- Implemented `POST /api/v1/situations/persist-plan` (`PersistPlanRequest`, `persist_streamed_plan`) to atomically persist `situations`, `situation_context`, `recovery_plans` (`version`, `title`, `summary`, `explanation`, `sources`), and `actions` (`priority`, `position`, `sources`) in a single transaction with `db.rollback()` and `idempotency_key` support (zero new migrations).
+- Added `backend/tests/test_persist_plan.py` and verified `23/23` Pytest tests passing.
+
+## 2026-12-29 — Phase 10D: Production Recovery Failure Investigation (`feature/backend` — Sumit)
+- Audited live Render `/persist-plan` (`201` + idempotency + `sources` persistence verified), Render `/plan`/`/replan`/`/follow-up` (`503` due to `AI_SERVICE_API_KEY` mismatch/absence), and `reclaim-codesolstice-bx5l` `/api/v1/ai/analyze/stream` (`pipeline.py` emits `"AI generation service is currently unavailable."` on intermittent Gemini failures).
+- Hardened `PersistPlanRequest` and `PersistPlanActionInput` in `backend/app/schemas/recovery.py` to accept `"situation"` alias, normalize `null`/empty optional fields, and clamp titles to 200 chars; verified `24/24` Pytest tests passing.
+
+## 2026-12-29 — Phase 11C: Backend Reliability & Voice API Foundation (`feature/backend` — Sumit)
+- Verified live Render `/persist-plan` (`201`, idempotency, citation persistence) and confirmed `/plan`, `/replan`, and `/follow-up` `503` (`ai_service_unavailable`) is isolated to missing/mismatched `AI_SERVICE_API_KEY` on `reclaim-codesolstice` while `reclaim-codesolstice-bx5l` `/api/v1/ai/analyze` returns `200`.
+- Added `VoiceProvider` protocol (`backend/app/services/voice_service.py`), voice schemas (`backend/app/schemas/voice.py`, exported in `backend/app/schemas/__init__.py`), and authenticated voice routes `POST /api/v1/voice/transcribe` & `POST /api/v1/voice/synthesize` (`backend/app/api/voice.py`, registered in `backend/app/main.py`) with `python-multipart` support, `VOICE_*` env guardrails (`backend/app/core/config.py`, `backend/.env.example`, `render.yaml`), per-user rate limiting, memory-only uploads, zero audio/transcript logging, and `503` (`voice_provider_unavailable`) fallback until Ayush wires the Sarvam adapter.
+- Verified `check_ins` supports all 12 Spark moods (`overwhelmed` through `determined`) with newest-first ordering and no new Alembic migration; ran `.\.venv\Scripts\pytest.exe -v` in `backend/` -> `32 passed`.
