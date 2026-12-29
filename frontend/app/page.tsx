@@ -10,10 +10,11 @@ import { SparkAvatar } from "@/components/spark/SparkAvatar";
 import { useTheme } from "@/components/ThemeProvider";
 import { useLocale } from "@/components/LocaleProvider";
 import { LanguageSelector } from "@/components/voice/LanguageSelector";
+import { EditorialReveal } from "@/components/motion/EditorialReveal";
 
 export default function WelcomePage() {
   const { theme, toggleTheme } = useTheme();
-  const { messages } = useLocale();
+  const { locale, messages } = useLocale();
   const reducedMotion = useReducedMotion();
 
   return (
@@ -55,7 +56,7 @@ export default function WelcomePage() {
             aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
             className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]"
           >
-            {theme === "dark" ? "Light" : "Dark"}
+            {theme === "dark" ? messages.common.light : messages.common.dark}
           </button>
         </div>
       </header>
@@ -70,7 +71,7 @@ export default function WelcomePage() {
           transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
           className="font-[family-name:var(--font-serif)] text-3xl text-[var(--text-secondary)] sm:text-4xl"
         >
-          Hello,
+          {locale === "hi" ? "नमस्ते," : "Hello,"}
         </motion.p>
 
         <div className="my-7 flex items-center gap-6 sm:my-9">
@@ -78,36 +79,11 @@ export default function WelcomePage() {
           <SparkAvatar mood="hopeful" activity="supporting" size={68} />
         </div>
 
-        <h1 className="font-[family-name:var(--font-serif)] text-4xl leading-[1.08] tracking-tight text-[var(--text)] sm:text-6xl">
-          <motion.span
-            initial={
-              reducedMotion ? false : { opacity: 0, filter: "blur(8px)", y: 8 }
-            }
-            animate={{ opacity: 1, filter: "blur(0px)", y: 0 }}
-            transition={{
-              duration: 0.5,
-              delay: reducedMotion ? 0 : 0.12,
-              ease: [0.22, 1, 0.36, 1],
-            }}
-            className="block font-normal"
-          >
-            Things go wrong.
-          </motion.span>
-          <motion.span
-            initial={
-              reducedMotion ? false : { opacity: 0, filter: "blur(8px)", y: 8 }
-            }
-            animate={{ opacity: 1, filter: "blur(0px)", y: 0 }}
-            transition={{
-              duration: 0.5,
-              delay: reducedMotion ? 0 : 0.24,
-              ease: [0.22, 1, 0.36, 1],
-            }}
-            className="block italic"
-          >
-            You can move forward.
-          </motion.span>
-        </h1>
+        <EditorialReveal>
+          <h1 className="font-[family-name:var(--font-serif)] text-4xl leading-[1.12] tracking-tight text-[var(--text)] sm:text-6xl">
+            {messages.welcome.headline}
+          </h1>
+        </EditorialReveal>
 
         <motion.p
           initial={reducedMotion ? false : { opacity: 0, y: 8 }}
@@ -119,18 +95,7 @@ export default function WelcomePage() {
           }}
           className="mt-6 max-w-xl text-base leading-relaxed text-[var(--text-secondary)] sm:text-lg"
         >
-          <span className="font-medium text-[var(--accent-gold)]">
-            Understand what happened
-          </span>
-          , find the{" "}
-          <span className="font-medium text-[var(--primary)]">
-            right next steps
-          </span>
-          , and{" "}
-          <span className="font-medium text-[var(--success)]">
-            take back control
-          </span>{" "}
-          — one step at a time.
+          {messages.welcome.subheadline}
         </motion.p>
 
         <motion.div
