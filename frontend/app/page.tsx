@@ -8,9 +8,12 @@ import { PixelCrossGrid } from "@/components/PixelCrossGrid";
 import { SplashScreen } from "@/components/SplashScreen";
 import { SparkAvatar } from "@/components/spark/SparkAvatar";
 import { useTheme } from "@/components/ThemeProvider";
+import { useLocale } from "@/components/LocaleProvider";
+import { LanguageSelector } from "@/components/voice/LanguageSelector";
 
 export default function WelcomePage() {
   const { theme, toggleTheme } = useTheme();
+  const { messages } = useLocale();
   const reducedMotion = useReducedMotion();
 
   return (
@@ -43,6 +46,8 @@ export default function WelcomePage() {
             <span className="h-1.5 w-2 rounded-full bg-[var(--border)]" />
             <span className="h-1.5 w-2 rounded-full bg-[var(--border)]" />
           </div>
+
+          <LanguageSelector />
 
           <button
             type="button"
@@ -142,7 +147,7 @@ export default function WelcomePage() {
             href="/intake"
             className="group inline-flex min-h-[48px] items-center gap-2.5 rounded-full bg-[var(--primary)] px-6 py-3 text-sm font-medium text-white transition-transform duration-150 hover:translate-x-0.5 sm:text-base"
           >
-            <span>Get started</span>
+            <span>{messages.common.getStarted}</span>
             <span
               aria-hidden="true"
               className="inline-block transition-transform duration-150 group-hover:translate-x-1"

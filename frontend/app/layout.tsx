@@ -3,6 +3,7 @@ import { Instrument_Serif, Inter, Oswald } from "next/font/google";
 import { CustomCursor } from "@/components/CustomCursor";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 import { ThemeProvider } from "@/components/ThemeProvider";
+import { LocaleProvider } from "@/components/LocaleProvider";
 import "./globals.css";
 
 const instrumentSerif = Instrument_Serif({
@@ -92,9 +93,11 @@ export default function RootLayout({
     >
       <body className="min-h-dvh font-[family-name:var(--font-sans)] antialiased">
         <ThemeProvider>
+          <LocaleProvider>
           <CustomCursor />
           <ServiceWorkerRegister />
           {children}
+          </LocaleProvider>
         </ThemeProvider>
       </body>
     </html>

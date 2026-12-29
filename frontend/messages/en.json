@@ -1,0 +1,54 @@
+{
+  "common": {
+    "appName": "RECLAIM",
+    "getStarted": "Get started",
+    "backToWelcome": "Back to RECLAIM welcome",
+    "newSituation": "New situation",
+    "skipForNow": "Skip for now",
+    "retry": "Retry",
+    "cancel": "Cancel",
+    "submit": "Submit",
+    "offlineTitle": "You are offline",
+    "offlineBody": "Reconnect to continue your recovery plan."
+  },
+  "welcome": {
+    "headline": "Things go wrong. You can move forward.",
+    "subheadline": "Understand what happened, find the right next steps, and take back control."
+  },
+  "intake": {
+    "headline": "What went wrong?",
+    "supporting": "Tell us what happened. Let's figure out your next step.",
+    "placeholder": "Describe your situation...",
+    "examples": {
+      "phone": "I lost my phone.",
+      "laptop": "My laptop crashed.",
+      "train": "I missed my train."
+    }
+  },
+  "analysis": {
+    "understanding": "Understanding what happened…",
+    "retrieving": "Finding relevant guidance…",
+    "grounding": "Connecting the information…",
+    "planning": "Preparing your next steps…",
+    "ready": "Your plan is ready.",
+    "unavailable": "We couldn't finish your plan."
+  },
+  "voice": {
+    "startRecording": "Start voice input",
+    "stopRecording": "Stop recording",
+    "cancelRecording": "Cancel recording",
+    "recordAgain": "Record again",
+    "transcribing": "Transcribing your voice…",
+    "reviewTranscript": "Review transcript",
+    "permissionDenied": "Microphone permission was denied. You can type your situation instead.",
+    "unsupported": "Voice recording is not supported in this browser.",
+    "unavailable": "Voice transcription service is currently unavailable. You can type your situation instead.",
+    "listen": "Listen",
+    "pause": "Pause",
+    "resume": "Resume",
+    "stop": "Stop",
+    "replay": "Replay",
+    "copy": "Copy",
+    "speed": "Speed"
+  }
+}
