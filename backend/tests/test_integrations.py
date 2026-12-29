@@ -210,3 +210,62 @@ def test_gemini_provider_malformed_json_triggers_fallback() -> None:
         "summary": "Safe fallback",
         "code": "EXTERNAL_SERVICE_ERROR",
     }
+
+
+def test_readiness_endpoint_returns_200_when_db_ok(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.api.health.check_database_connection", lambda: True)
+    client = TestClient(app)
+    response = client.get("/health/ready")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ready", "checks": {"database": "ok"}}
+
+
+def test_readiness_endpoint_returns_503_without_leaking_db_details(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("app.api.health.check_database_connection", lambda: False)
+    client = TestClient(app)
+    response = client.get("/health/ready")
+    assert response.status_code == 503
+    body = response.json()
+    assert body == {"status": "not_ready", "checks": {"database": "unavailable"}}
+    assert "postgresql" not in response.text.lower()
+    assert "password" not in response.text.lower()
+
+
+def test_correlation_id_propagation_and_sanitization() -> None:
+    client = TestClient(app)
+
+    valid_res = client.get("/health", headers={"X-Request-ID": "reclaim_req_12345"})
+    assert valid_res.status_code == 200
+    assert valid_res.headers.get("X-Request-ID") == "reclaim_req_12345"
+
+    invalid_res = client.get("/health", headers={"X-Request-ID": "bad<script>id"})
+    assert invalid_res.status_code == 200
+    generated_id = invalid_res.headers.get("X-Request-ID")
+    assert generated_id is not None
+    assert generated_id != "bad<script>id"
+    assert len(generated_id) >= 8
+
+
+def test_unhandled_exception_returns_safe_500_with_request_id() -> None:
+    from fastapi import FastAPI
+
+    from app.main import request_correlation_middleware, unhandled_exception_handler
+
+    test_app = FastAPI()
+    test_app.middleware("http")(request_correlation_middleware)
+    test_app.add_exception_handler(Exception, unhandled_exception_handler)
+
+    @test_app.get("/boom")
+    def boom() -> None:
+        raise RuntimeError("secret-db-password-leak")
+
+    client = TestClient(test_app, raise_server_exceptions=False)
+    response = client.get("/boom", headers={"X-Request-ID": "trace-boom-0001"})
+    assert response.status_code == 500
+    assert response.headers.get("X-Request-ID") == "trace-boom-0001"
+    data = response.json()
+    assert data["detail"]["code"] == "internal_server_error"
+    assert data["detail"]["request_id"] == "trace-boom-0001"
+    assert "secret-db-password-leak" not in response.text

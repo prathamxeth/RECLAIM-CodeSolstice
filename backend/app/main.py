@@ -1,4 +1,7 @@
 import logging
+import re
+import time
+import uuid
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -25,28 +28,64 @@ app = FastAPI(
     redoc_url="/redoc",
 )
 
+_SAFE_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
+
+
+def _resolve_request_id(raw_id: str | None) -> str:
+    if raw_id and _SAFE_REQUEST_ID_RE.match(raw_id.strip()):
+        return raw_id.strip()
+    return uuid.uuid4().hex
+
+
 if settings.cors_origin_list:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
         allow_credentials=False,
         allow_methods=["*"],
-        allow_headers=["Authorization", "Content-Type"],
+        allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+        expose_headers=["X-Request-ID"],
     )
+
+
+@app.middleware("http")
+async def request_correlation_middleware(request: Request, call_next):
+    """Attach a validated correlation ID and log safe request lifecycle metadata."""
+    request_id = _resolve_request_id(request.headers.get("X-Request-ID"))
+    request.state.request_id = request_id
+    started = time.perf_counter()
+
+    response = await call_next(request)
+    duration_ms = round((time.perf_counter() - started) * 1000, 2)
+    response.headers["X-Request-ID"] = request_id
+    logger.info(
+        "request_id=%s method=%s path=%s status=%s duration_ms=%s",
+        request_id,
+        request.method,
+        request.url.path,
+        response.status_code,
+        duration_ms,
+    )
+    return response
 
 
 @app.exception_handler(AIServiceUnavailableError)
 async def ai_service_unavailable_handler(
-    _request: Request,
+    request: Request,
     exc: AIServiceUnavailableError,
 ) -> JSONResponse:
     """Return an explicit 503 response when the downstream AI/RAG service is unavailable."""
+    request_id = getattr(request.state, "request_id", None) or _resolve_request_id(
+        request.headers.get("X-Request-ID")
+    )
     return JSONResponse(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        headers={"X-Request-ID": request_id},
         content={
             "detail": {
                 "code": "ai_service_unavailable",
                 "message": str(exc),
+                "request_id": request_id,
             }
         },
     )
@@ -58,18 +97,24 @@ async def unhandled_exception_handler(
     exc: Exception,
 ) -> JSONResponse:
     """Return a structured 500 error without exposing sensitive payloads or stack traces."""
+    request_id = getattr(request.state, "request_id", None) or _resolve_request_id(
+        request.headers.get("X-Request-ID")
+    )
     logger.error(
-        "Unhandled error type=%s method=%s path=%s",
+        "Unhandled error request_id=%s type=%s method=%s path=%s",
+        request_id,
         type(exc).__name__,
         request.method,
         request.url.path,
     )
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        headers={"X-Request-ID": request_id},
         content={
             "detail": {
                 "code": "internal_server_error",
                 "message": "An unexpected internal error occurred.",
+                "request_id": request_id,
             }
         },
     )

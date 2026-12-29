@@ -12,6 +12,7 @@ export class ApiError extends Error {
   readonly status: number;
   readonly retryable: boolean;
   readonly detail?: unknown;
+  readonly requestId?: string;
 
   constructor(
     message: string,
@@ -20,6 +21,7 @@ export class ApiError extends Error {
       status?: number;
       retryable?: boolean;
       detail?: unknown;
+      requestId?: string;
     }
   ) {
     super(message);
@@ -28,6 +30,7 @@ export class ApiError extends Error {
     this.status = options.status ?? 0;
     this.retryable = options.retryable ?? false;
     this.detail = options.detail;
+    this.requestId = options.requestId;
   }
 }
 
@@ -152,6 +155,8 @@ function mapStatusToErrorCode(status: number): ApiErrorCode {
       return 'VALIDATION_ERROR';
     case 429:
       return 'RATE_LIMITED';
+    case 503:
+      return 'SERVICE_UNAVAILABLE';
     default:
       return status >= 500 ? 'SERVER_ERROR' : 'UNKNOWN_ERROR';
   }
@@ -160,6 +165,19 @@ function mapStatusToErrorCode(status: number): ApiErrorCode {
 function extractErrorMessage(payload: ApiErrorPayload, status: number): string {
   if (typeof payload.detail === 'string' && payload.detail.trim()) {
     return payload.detail;
+  }
+  if (
+    payload.detail &&
+    !Array.isArray(payload.detail) &&
+    typeof payload.detail === 'object'
+  ) {
+    const nested = payload.detail;
+    if (typeof nested.message === 'string' && nested.message.trim()) {
+      return nested.message;
+    }
+    if (typeof nested.code === 'string' && nested.code.trim()) {
+      return nested.code;
+    }
   }
   if (Array.isArray(payload.detail) && payload.detail.length > 0) {
     const first = payload.detail[0];
@@ -173,8 +191,60 @@ function extractErrorMessage(payload: ApiErrorPayload, status: number): string {
   return `Request failed with status ${status}`;
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) {
+    return Promise.reject(
+      new ApiError('Request was cancelled.', {
+        code: 'CANCELLED',
+        retryable: false,
+      })
+    );
+  }
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(
+        new ApiError('Request was cancelled.', {
+          code: 'CANCELLED',
+          retryable: false,
+        })
+      );
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function fnv1aHash(input: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16);
+}
+
+function buildGetDedupeKey(
+  url: string,
+  options: ApiRequestOptions<unknown>
+): string {
+  const token = options.skipAuth ? null : getAccessToken();
+  const authScope = token ? `auth:${fnv1aHash(token)}` : 'anon';
+  const customHeaders = options.headers
+    ? Object.entries(options.headers)
+        .filter(([k]) => !REDACTED_KEYS.has(k.toLowerCase()))
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([k, v]) => `${k.toLowerCase()}=${v}`)
+        .join('&')
+    : '';
+  return `${url}::${authScope}${customHeaders ? `::${customHeaders}` : ''}`;
+}
+
+export function getInFlightGetRequestCount(): number {
+  return inFlightGetRequests.size;
 }
 
 async function runSingleFlightRefresh(): Promise<string | null> {
@@ -223,12 +293,27 @@ function composeAbortSignal(
   };
 }
 
+function generateRequestId(): string {
+  const cryptoObj = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  if (cryptoObj?.randomUUID) {
+    return cryptoObj.randomUUID().replace(/-/g, '');
+  }
+  return `req_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
 async function executeRequest<TResponse, TBody>(
   path: string,
   options: ApiRequestOptions<TBody>,
   attempt: number,
   hasRetriedAuth: boolean
 ): Promise<TResponse> {
+  if (options.signal?.aborted) {
+    throw new ApiError('Request was cancelled.', {
+      code: 'CANCELLED',
+      retryable: false,
+    });
+  }
+
   if (!isDeviceOnline) {
     throw new ApiError('No internet connection. Check your network and try again.', {
       code: 'OFFLINE',
@@ -240,9 +325,14 @@ async function executeRequest<TResponse, TBody>(
   const timeoutMs = options.timeoutMs ?? API_TIMEOUT_MS;
   const url = buildUrl(path, options.baseUrl);
   const token = options.skipAuth ? null : getAccessToken();
+  const requestId =
+    options.headers?.['X-Request-ID'] ??
+    options.headers?.['x-request-id'] ??
+    generateRequestId();
 
   const headers: Record<string, string> = {
     Accept: 'application/json',
+    'X-Request-ID': requestId,
     ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...options.headers,
@@ -253,7 +343,7 @@ async function executeRequest<TResponse, TBody>(
     options.signal
   );
 
-  devLog('request_start', { method, url, attempt, headers });
+  devLog('request_start', { method, url, attempt, requestId, headers });
 
   try {
     const response = await fetch(url, {
@@ -286,6 +376,14 @@ async function executeRequest<TResponse, TBody>(
       } catch {
         // Non-JSON error body; keep empty payload.
       }
+      const responseRequestId =
+        response.headers.get('X-Request-ID') ??
+        (payload.detail &&
+        !Array.isArray(payload.detail) &&
+        typeof payload.detail === 'object'
+          ? payload.detail.request_id
+          : undefined) ??
+        requestId;
       const code = mapStatusToErrorCode(response.status);
       const retryable =
         response.status === 429 || response.status >= 500;
@@ -294,6 +392,7 @@ async function executeRequest<TResponse, TBody>(
         status: response.status,
         retryable,
         detail: payload.detail,
+        requestId: responseRequestId,
       });
 
       const maxRetries = isIdempotentMethod(method)
@@ -303,7 +402,7 @@ async function executeRequest<TResponse, TBody>(
       if (retryable && response.status !== 429 && attempt < maxRetries) {
         const delayMs = API_RETRY_BASE_DELAY_MS * 2 ** attempt;
         devLog('retrying_idempotent_request', { method, url, attempt, delayMs });
-        await sleep(delayMs);
+        await sleep(delayMs, options.signal);
         return executeRequest<TResponse, TBody>(path, options, attempt + 1, hasRetriedAuth);
       }
 
@@ -345,7 +444,7 @@ async function executeRequest<TResponse, TBody>(
     if (attempt < maxRetries) {
       const delayMs = API_RETRY_BASE_DELAY_MS * 2 ** attempt;
       devLog('retrying_after_transport_error', { method, url, attempt, isTimeout, delayMs });
-      await sleep(delayMs);
+      await sleep(delayMs, options.signal);
       return executeRequest<TResponse, TBody>(path, options, attempt + 1, hasRetriedAuth);
     }
 
@@ -380,7 +479,7 @@ export async function apiRequest<TResponse, TBody = unknown>(
 ): Promise<TResponse> {
   const method = options.method ?? 'GET';
   if (method === 'GET' && !options.signal) {
-    const key = options.dedupeKey ?? `${buildUrl(path, options.baseUrl)}::${options.skipAuth ? 'anon' : 'auth'}`;
+    const key = options.dedupeKey ?? buildGetDedupeKey(buildUrl(path, options.baseUrl), options);
     const existing = inFlightGetRequests.get(key);
     if (existing) {
       devLog('deduped_get_request', { key });

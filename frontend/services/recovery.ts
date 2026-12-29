@@ -3,24 +3,18 @@ import type {
   ActionItemCreateRequest,
   ActionItemRead,
   ActionItemUpdateRequest,
-  GeneratePlanRequest,
+  PlanGenerateRequest,
   RecoveryPlanRead,
   ReplanSituationRequest,
-  SituationDetail,
 } from '../types/api';
-import { ApiError, apiRequest } from './api';
-import { getSituation } from './situations';
+import { apiRequest } from './api';
 
-/**
- * Generate a recovery plan (`POST /api/v1/situations/{id}/plan`).
- * Pending dedicated `/plan` route on Sumit's backend (currently handled via `assessSituation`).
- */
 export function generateRecoveryPlan(
   situationId: string,
-  payload: GeneratePlanRequest = {},
+  payload: PlanGenerateRequest = {},
   signal?: AbortSignal
 ): Promise<RecoveryPlanRead> {
-  return apiRequest<RecoveryPlanRead, GeneratePlanRequest>(
+  return apiRequest<RecoveryPlanRead, PlanGenerateRequest>(
     API_ENDPOINTS.situations.plan(situationId),
     {
       method: 'POST',
@@ -30,37 +24,25 @@ export function generateRecoveryPlan(
   );
 }
 
-/**
- * Retrieve the active recovery plan (`GET /api/v1/situations/{id}/plan`).
- * Falls back to `getSituation(id).active_plan` if `/plan` returns 404.
- */
-export async function getRecoveryPlan(
+export function getRecoveryPlan(
   situationId: string,
   signal?: AbortSignal
-): Promise<RecoveryPlanRead | null> {
-  try {
-    return await apiRequest<RecoveryPlanRead>(
-      API_ENDPOINTS.situations.plan(situationId),
-      {
-        method: 'GET',
-        signal,
-      }
-    );
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 404) {
-      const detail = await getSituation(situationId, signal);
-      return detail.active_plan;
+): Promise<RecoveryPlanRead> {
+  return apiRequest<RecoveryPlanRead>(
+    API_ENDPOINTS.situations.plan(situationId),
+    {
+      method: 'GET',
+      signal,
     }
-    throw error;
-  }
+  );
 }
 
 export function replanRecovery(
   situationId: string,
-  payload: ReplanSituationRequest,
+  payload: ReplanSituationRequest = {},
   signal?: AbortSignal
-): Promise<SituationDetail> {
-  return apiRequest<SituationDetail, ReplanSituationRequest>(
+): Promise<RecoveryPlanRead> {
+  return apiRequest<RecoveryPlanRead, ReplanSituationRequest>(
     API_ENDPOINTS.situations.replan(situationId),
     {
       method: 'POST',
@@ -70,10 +52,6 @@ export function replanRecovery(
   );
 }
 
-/**
- * Create a checklist action (`POST /api/v1/situations/{id}/actions`).
- * Pending dedicated route on Sumit's backend.
- */
 export function createAction(
   situationId: string,
   payload: ActionItemCreateRequest,
@@ -125,10 +103,6 @@ export async function updateActionStatusOptimistic(
   }
 }
 
-/**
- * Delete a checklist action (`DELETE /api/v1/actions/{id}`).
- * Pending dedicated route on Sumit's backend.
- */
 export function deleteAction(
   actionId: string,
   signal?: AbortSignal

@@ -1,5 +1,7 @@
 import { useEffect } from "react";
+import { AppState } from "react-native";
 import { Stack } from "expo-router";
+import * as SecureStore from "expo-secure-store";
 import * as SplashScreen from "expo-splash-screen";
 import { useFonts } from "expo-font";
 import { Fredoka_700Bold } from "@expo-google-fonts/fredoka";
@@ -16,6 +18,12 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { darkColors } from "@/constants/theme";
+import {
+  configureAuthStorage,
+  createAppStateChangeHandler,
+  createExpoSecureStoreAdapter,
+  restoreSession,
+} from "@/services/auth";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -30,6 +38,17 @@ export default function RootLayout() {
     InstrumentSerif_400Regular_Italic,
     Caveat_600SemiBold,
   });
+
+  useEffect(() => {
+    configureAuthStorage(createExpoSecureStoreAdapter(SecureStore));
+    restoreSession().catch(() => {});
+
+    const onAppStateChange = createAppStateChangeHandler(AppState.currentState);
+    const subscription = AppState.addEventListener("change", onAppStateChange);
+    return () => {
+      subscription.remove();
+    };
+  }, []);
 
   useEffect(() => {
     if (fontsLoaded || fontError) {

@@ -1,7 +1,8 @@
 import { API_ENDPOINTS, SECURE_STORAGE_KEYS } from '../constants/api';
 import type {
+  AuthTokenResponse,
+  LogoutRequest,
   RefreshTokenRequest,
-  TokenResponse,
   UserLoginRequest,
   UserRead,
   UserRegisterRequest,
@@ -32,9 +33,27 @@ export function createExpoSecureStoreAdapter(
   secureStore: ExpoSecureStoreLike
 ): SecureTokenStorage {
   return {
-    getItem: (key) => secureStore.getItemAsync(key),
-    setItem: (key, value) => secureStore.setItemAsync(key, value),
-    deleteItem: (key) => secureStore.deleteItemAsync(key),
+    getItem: async (key) => {
+      try {
+        return await secureStore.getItemAsync(key);
+      } catch {
+        return null;
+      }
+    },
+    setItem: async (key, value) => {
+      try {
+        await secureStore.setItemAsync(key, value);
+      } catch {
+        // Ignore SecureStore write errors so credential values are never surfaced in error logs.
+      }
+    },
+    deleteItem: async (key) => {
+      try {
+        await secureStore.deleteItemAsync(key);
+      } catch {
+        // Ignore SecureStore deletion errors during cleanup.
+      }
+    },
   };
 }
 
@@ -63,12 +82,15 @@ type AuthEventListener = (event: AuthEvent) => void;
 let tokenStorage: SecureTokenStorage = createInMemoryStorage();
 let accessTokenMemory: string | null = null;
 let currentUserMemory: UserRead | null = null;
+let sessionGeneration = 0;
+let activeRefreshSessionPromise: Promise<string | null> | null = null;
+let activeRestorePromise: Promise<UserRead | null> | null = null;
 const authListeners = new Set<AuthEventListener>();
 
 function emitAuthEvent(event: AuthEvent): void {
-  for (const listener of authListeners) {
+  authListeners.forEach((listener) => {
     listener(event);
-  }
+  });
 }
 
 export function onAuthEvent(listener: AuthEventListener): () => void {
@@ -90,41 +112,68 @@ export function getCurrentUserInMemory(): UserRead | null {
   return currentUserMemory;
 }
 
-async function persistSession(tokenResponse: TokenResponse): Promise<void> {
+async function safeStorageGet(key: string): Promise<string | null> {
+  try {
+    return await tokenStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+async function safeStorageSet(key: string, value: string): Promise<void> {
+  try {
+    await tokenStorage.setItem(key, value);
+  } catch {
+    // Keep in-memory session functional without surfacing raw secrets.
+  }
+}
+
+async function safeStorageDelete(key: string): Promise<void> {
+  try {
+    await tokenStorage.deleteItem(key);
+  } catch {
+    // Ignore storage deletion errors during credential cleanup.
+  }
+}
+
+async function persistSession(tokenResponse: AuthTokenResponse): Promise<void> {
+  sessionGeneration += 1;
   accessTokenMemory = tokenResponse.access_token;
   currentUserMemory = tokenResponse.user;
 
-  if (tokenResponse.refresh_token) {
-    await tokenStorage.setItem(
-      SECURE_STORAGE_KEYS.refreshToken,
-      tokenResponse.refresh_token
-    );
-  }
-  await tokenStorage.setItem(
+  await safeStorageSet(
+    SECURE_STORAGE_KEYS.refreshToken,
+    tokenResponse.refresh_token
+  );
+  await safeStorageSet(
     SECURE_STORAGE_KEYS.sessionUser,
     JSON.stringify(tokenResponse.user)
   );
 }
 
 export async function clearLocalCredentials(): Promise<void> {
+  sessionGeneration += 1;
   accessTokenMemory = null;
   currentUserMemory = null;
   await Promise.all([
-    tokenStorage.deleteItem(SECURE_STORAGE_KEYS.refreshToken),
-    tokenStorage.deleteItem(SECURE_STORAGE_KEYS.sessionUser),
+    safeStorageDelete(SECURE_STORAGE_KEYS.refreshToken),
+    safeStorageDelete(SECURE_STORAGE_KEYS.sessionUser),
   ]);
 }
 
-export async function refreshSession(): Promise<string | null> {
-  const refreshToken = await tokenStorage.getItem(
-    SECURE_STORAGE_KEYS.refreshToken
-  );
-  if (!refreshToken) {
+async function executeRefreshSession(): Promise<string | null> {
+  const startGeneration = sessionGeneration;
+  const refreshToken = await safeStorageGet(SECURE_STORAGE_KEYS.refreshToken);
+  if (
+    !refreshToken ||
+    !refreshToken.trim() ||
+    sessionGeneration !== startGeneration
+  ) {
     return null;
   }
 
   try {
-    const response = await apiRequest<TokenResponse, RefreshTokenRequest>(
+    const response = await apiRequest<AuthTokenResponse, RefreshTokenRequest>(
       API_ENDPOINTS.auth.refresh,
       {
         method: 'POST',
@@ -133,10 +182,14 @@ export async function refreshSession(): Promise<string | null> {
         skipAuthRefresh: true,
       }
     );
+    if (sessionGeneration !== startGeneration) {
+      return null;
+    }
     await persistSession(response);
     return response.access_token;
   } catch (error) {
     if (
+      sessionGeneration === startGeneration &&
       error instanceof ApiError &&
       (error.status === 401 || error.status === 403 || error.status === 404)
     ) {
@@ -144,6 +197,15 @@ export async function refreshSession(): Promise<string | null> {
     }
     return null;
   }
+}
+
+export function refreshSession(): Promise<string | null> {
+  if (!activeRefreshSessionPromise) {
+    activeRefreshSessionPromise = executeRefreshSession().finally(() => {
+      activeRefreshSessionPromise = null;
+    });
+  }
+  return activeRefreshSessionPromise;
 }
 
 configureApiAuthHooks({
@@ -157,8 +219,8 @@ configureApiAuthHooks({
 
 export async function register(
   payload: UserRegisterRequest
-): Promise<TokenResponse> {
-  const response = await apiRequest<TokenResponse, UserRegisterRequest>(
+): Promise<AuthTokenResponse> {
+  const response = await apiRequest<AuthTokenResponse, UserRegisterRequest>(
     API_ENDPOINTS.auth.register,
     {
       method: 'POST',
@@ -171,8 +233,10 @@ export async function register(
   return response;
 }
 
-export async function login(payload: UserLoginRequest): Promise<TokenResponse> {
-  const response = await apiRequest<TokenResponse, UserLoginRequest>(
+export async function login(
+  payload: UserLoginRequest
+): Promise<AuthTokenResponse> {
+  const response = await apiRequest<AuthTokenResponse, UserLoginRequest>(
     API_ENDPOINTS.auth.login,
     {
       method: 'POST',
@@ -185,103 +249,117 @@ export async function login(payload: UserLoginRequest): Promise<TokenResponse> {
   return response;
 }
 
-export async function demoLogin(): Promise<TokenResponse> {
-  const response = await apiRequest<TokenResponse>(API_ENDPOINTS.auth.demo, {
-    method: 'POST',
-    skipAuth: true,
-  });
-  await persistSession(response);
-  emitAuthEvent({ type: 'signed_in', user: response.user });
-  return response;
-}
-
-/**
- * Restore session from SecureStore on app launch or foreground resume.
- * Uses refresh token if available, or validates an existing in-memory access token via `/auth/me`.
- */
-export async function restoreSession(): Promise<UserRead | null> {
+async function executeRestoreSession(): Promise<UserRead | null> {
+  const initialGeneration = sessionGeneration;
   if (!accessTokenMemory) {
     const refreshed = await refreshSession();
-    if (!refreshed) {
+    if (!refreshed || sessionGeneration === initialGeneration) {
       return null;
     }
   }
 
+  const activeGeneration = sessionGeneration;
   try {
     const user = await getMe();
+    if (sessionGeneration !== activeGeneration) {
+      return null;
+    }
     currentUserMemory = user;
     emitAuthEvent({ type: 'session_restored', user });
     return user;
-  } catch {
-    await clearLocalCredentials();
+  } catch (error) {
+    if (
+      sessionGeneration === activeGeneration &&
+      error instanceof ApiError &&
+      (error.status === 401 || error.status === 403)
+    ) {
+      await clearLocalCredentials();
+    }
     return null;
   }
+}
+
+/**
+ * Restore session from SecureStore on app launch or foreground resume.
+ * Single-flight guarded to prevent duplicate restoration or refresh requests.
+ */
+export function restoreSession(): Promise<UserRead | null> {
+  if (!activeRestorePromise) {
+    activeRestorePromise = executeRestoreSession().finally(() => {
+      activeRestorePromise = null;
+    });
+  }
+  return activeRestorePromise;
 }
 
 /**
  * Re-validate session when the React Native app returns from background (`AppState === 'active'`).
  */
 export async function handleAppResume(): Promise<UserRead | null> {
-  if (!accessTokenMemory && !(await tokenStorage.getItem(SECURE_STORAGE_KEYS.refreshToken))) {
+  if (
+    !accessTokenMemory &&
+    !(await safeStorageGet(SECURE_STORAGE_KEYS.refreshToken))
+  ) {
     return null;
   }
   return restoreSession();
 }
 
+export type AppStateValue = 'active' | 'background' | 'inactive' | 'unknown' | 'extension';
+
+/**
+ * Create an AppState change listener that calls `handleAppResume()` only on
+ * background/inactive -> active transitions.
+ */
+export function createAppStateChangeHandler(
+  initialState: AppStateValue = 'active',
+  onResume: () => Promise<unknown> = handleAppResume
+): (nextState: AppStateValue) => void {
+  let previousState: AppStateValue = initialState;
+
+  return (nextState: AppStateValue) => {
+    const wasBackgrounded =
+      previousState === 'background' || previousState === 'inactive';
+    previousState = nextState;
+
+    if (wasBackgrounded && nextState === 'active') {
+      void onResume().catch(() => {
+        // Unauthenticated fallback is already handled inside handleAppResume/restoreSession.
+      });
+    }
+  };
+}
+
 export async function logout(): Promise<void> {
-  const refreshToken = await tokenStorage.getItem(
-    SECURE_STORAGE_KEYS.refreshToken
-  );
+  const refreshToken = await safeStorageGet(SECURE_STORAGE_KEYS.refreshToken);
   try {
     if (accessTokenMemory || refreshToken) {
-      await apiRequest<void, { refresh_token?: string }>(
+      await apiRequest<{ message: string }, LogoutRequest>(
         API_ENDPOINTS.auth.logout,
         {
           method: 'POST',
-          body: refreshToken ? { refresh_token: refreshToken } : undefined,
+          body: refreshToken ? { refresh_token: refreshToken } : {},
           skipAuthRefresh: true,
         }
       );
     }
-  } catch (error) {
-    // Backend logout endpoint may not be implemented yet; always clear local credentials.
-    if (!(error instanceof ApiError && (error.status === 404 || error.status === 405))) {
-      // Ignore transport errors during logout so user is never trapped signed in.
-    }
+  } catch {
+    // Always clear local credentials even if backend logout fails or is offline.
   } finally {
     await clearLocalCredentials();
     emitAuthEvent({ type: 'signed_out' });
   }
 }
 
-/**
- * Fetch current authenticated user profile (`GET /api/v1/auth/me` with fallback to `/api/v1/users/me`).
- */
 export async function getMe(signal?: AbortSignal): Promise<UserRead> {
-  try {
-    const user = await apiRequest<UserRead>(API_ENDPOINTS.auth.me, {
-      method: 'GET',
-      signal,
-    });
-    currentUserMemory = user;
-    return user;
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 404) {
-      const user = await apiRequest<UserRead>(API_ENDPOINTS.users.me, {
-        method: 'GET',
-        signal,
-      });
-      currentUserMemory = user;
-      return user;
-    }
-    throw error;
-  }
+  const user = await apiRequest<UserRead>(API_ENDPOINTS.users.me, {
+    method: 'GET',
+    signal,
+  });
+  currentUserMemory = user;
+  return user;
 }
 
-/**
- * Update current user profile (`PATCH /api/v1/users/me`).
- * Pending backend implementation on Sumit's branch if 404/405 is returned.
- */
 export async function updateMe(payload: UserUpdateRequest): Promise<UserRead> {
   const user = await apiRequest<UserRead, UserUpdateRequest>(
     API_ENDPOINTS.users.me,
@@ -291,17 +369,10 @@ export async function updateMe(payload: UserUpdateRequest): Promise<UserRead> {
     }
   );
   currentUserMemory = user;
-  await tokenStorage.setItem(
-    SECURE_STORAGE_KEYS.sessionUser,
-    JSON.stringify(user)
-  );
+  await safeStorageSet(SECURE_STORAGE_KEYS.sessionUser, JSON.stringify(user));
   return user;
 }
 
-/**
- * Delete current user account (`DELETE /api/v1/users/me`) and wipe all local credentials.
- * Pending backend implementation on Sumit's branch if 404/405 is returned.
- */
 export async function deleteMe(): Promise<void> {
   await apiRequest<void>(API_ENDPOINTS.users.me, {
     method: 'DELETE',

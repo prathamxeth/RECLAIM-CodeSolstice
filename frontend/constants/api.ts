@@ -4,7 +4,7 @@ export const API_RETRY_BASE_DELAY_MS = 400;
 
 /**
  * Environment-specific base URLs for Expo / React Native development.
- * Configure EXPO_PUBLIC_API_BASE_URL in your local .env (never commit personal IPs).
+ * Configure EXPO_PUBLIC_API_BASE_URL or EXPO_PUBLIC_API_URL in local .env.
  */
 export const API_BASE_URL_TARGETS = {
   androidEmulator: 'http://10.0.2.2:8000/api/v1',
@@ -38,12 +38,12 @@ export function getBackendOriginUrl(apiBaseUrl: string = getApiBaseUrl()): strin
 }
 
 /**
- * Centralized API base URL sourced from EXPO_PUBLIC_API_BASE_URL.
+ * Centralized API base URL sourced from EXPO_PUBLIC_API_BASE_URL or EXPO_PUBLIC_API_URL.
  * Never store private keys, database credentials, or LLM secrets in EXPO_PUBLIC_* variables.
  */
 export function getApiBaseUrl(): string {
   const raw =
-    process.env.EXPO_PUBLIC_API_BASE_URL ?? process.env.NEXT_PUBLIC_API_URL;
+    process.env.EXPO_PUBLIC_API_BASE_URL ?? process.env.EXPO_PUBLIC_API_URL;
   return normalizeApiBaseUrl(raw);
 }
 
@@ -52,10 +52,8 @@ export const API_ENDPOINTS = {
   auth: {
     register: '/auth/register',
     login: '/auth/login',
-    demo: '/auth/demo',
     refresh: '/auth/refresh',
     logout: '/auth/logout',
-    me: '/auth/me',
   },
   users: {
     me: '/users/me',
@@ -65,11 +63,10 @@ export const API_ENDPOINTS = {
     create: '/situations',
     detail: (id: string) => `/situations/${encodeURIComponent(id)}`,
     context: (id: string) => `/situations/${encodeURIComponent(id)}/context`,
-    assess: (id: string) => `/situations/${encodeURIComponent(id)}/assess`,
     plan: (id: string) => `/situations/${encodeURIComponent(id)}/plan`,
     replan: (id: string) => `/situations/${encodeURIComponent(id)}/replan`,
     actions: (id: string) => `/situations/${encodeURIComponent(id)}/actions`,
-    checkins: (id: string) => `/situations/${encodeURIComponent(id)}/checkins`,
+    checkins: (id: string) => `/situations/${encodeURIComponent(id)}/check-ins`,
   },
   actions: {
     detail: (id: string) => `/actions/${encodeURIComponent(id)}`,

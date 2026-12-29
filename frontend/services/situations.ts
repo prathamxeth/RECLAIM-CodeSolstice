@@ -1,7 +1,7 @@
 import { API_ENDPOINTS } from '../constants/api';
 import type {
-  AssessSituationRequest,
-  SituationContextRequest,
+  SituationContextRead,
+  SituationContextUpsertRequest,
   SituationCreateRequest,
   SituationDetail,
   SituationStatus,
@@ -66,10 +66,6 @@ export function updateSituation(
   );
 }
 
-/**
- * Delete a situation (`DELETE /api/v1/situations/{id}`).
- * Note: Pending endpoint implementation on Sumit's backend branch.
- */
 export function deleteSituation(
   situationId: string,
   signal?: AbortSignal
@@ -80,37 +76,15 @@ export function deleteSituation(
   });
 }
 
-/**
- * Save contextual intake answers (`PUT /api/v1/situations/{id}/context`).
- * Note: Currently Sumit's backend accepts contextual answers at `POST /situations/{id}/assess`.
- */
 export function saveSituationContext(
   situationId: string,
-  payload: SituationContextRequest,
+  payload: SituationContextUpsertRequest,
   signal?: AbortSignal
-): Promise<SituationDetail> {
-  return apiRequest<SituationDetail, SituationContextRequest>(
+): Promise<SituationContextRead> {
+  return apiRequest<SituationContextRead, SituationContextUpsertRequest>(
     API_ENDPOINTS.situations.context(situationId),
     {
       method: 'PUT',
-      body: payload,
-      signal,
-    }
-  );
-}
-
-/**
- * Submit contextual answers and generate the initial AI-structured recovery plan.
- */
-export function assessSituation(
-  situationId: string,
-  payload: AssessSituationRequest,
-  signal?: AbortSignal
-): Promise<SituationDetail> {
-  return apiRequest<SituationDetail, AssessSituationRequest>(
-    API_ENDPOINTS.situations.assess(situationId),
-    {
-      method: 'POST',
       body: payload,
       signal,
     }
