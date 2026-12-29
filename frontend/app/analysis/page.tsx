@@ -141,6 +141,7 @@ export default function AnalysisPage() {
             } catch {
               // sessionStorage unavailable
             }
+            router.replace("/recovery");
           } else if (event.stage === "unavailable") {
             setError(event.message || "AI service unavailable.");
           }
