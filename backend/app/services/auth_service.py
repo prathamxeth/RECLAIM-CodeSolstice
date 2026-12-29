@@ -58,8 +58,9 @@ def register_user(db: Session, payload: UserRegister) -> AuthTokenResponse:
             detail="An account with this email already exists.",
         )
 
+    display_name = (payload.name or "").strip() or normalized_email.split("@", 1)[0][:120]
     user = User(
-        name=payload.name.strip(),
+        name=display_name,
         email=normalized_email,
         password_hash=hash_password(payload.password),
         onboarding_completed=False,

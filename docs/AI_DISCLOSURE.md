@@ -123,3 +123,7 @@
 - An AI coding assistant (Antigravity / Gemini Hydrogen (Medium)) assisted Ayush with merging `origin/integration/pwa-fullstack`, adapting `frontend/services/*` and `frontend/lib/recoveryApi.ts` to the Next.js BFF (`/api/proxy/*`, `/api/auth/*`), adding required `category` & `urgency` selectors in `frontend/app/intake/page.tsx` and `frontend/app/analysis/page.tsx`, and updating BFF unit/E2E tests.
 - `GeminiLLMProvider` (`backend/app/integrations/llm_provider.py`) remains disconnected from `backend/app/services/ai_service.py` pending team coordination; `/plan` and `/replan` return `503 ai_service_unavailable` when `AI_SERVICE_URL` is unset.
 - Verified locally via `npm run lint`, `npx tsc --noEmit`, `npm run build` (`15` Next.js routes), `15/15` frontend BFF tests, and `29/29` backend `pytest` tests.
+
+## Phase 06 — RECLAIM RAG Pipeline & SSE Events (2026-12-29)
+- Implemented `backend/app/ai/` (`rag/chunker.py`, `retrieval/hybrid.py`, `providers/gemini.py`, `guardrails/validator.py`, `rag/pipeline.py`) and `backend/app/api/ai_rag.py` (`/api/v1/ai/health`, `/api/v1/ai/analyze`, `/api/v1/ai/analyze/stream`).
+- Updated `frontend/components/AnalysisPixelMatrix.tsx` to the 7×7 pixel-cross patterns from `reclaim-rag-motion.html`.

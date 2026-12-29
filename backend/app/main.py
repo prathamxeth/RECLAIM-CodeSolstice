@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.actions import router as actions_router
+from app.api.ai_rag import router as ai_rag_router
 from app.api.auth import router as auth_router
 from app.api.dashboard import router as dashboard_router
 from app.api.health import router as health_router
@@ -125,5 +126,6 @@ app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(situations_router)
 app.include_router(actions_router)
+app.include_router(ai_rag_router)
 app.include_router(dashboard_router)
 logger.info("FastAPI application initialized in %s mode", settings.app_env)
