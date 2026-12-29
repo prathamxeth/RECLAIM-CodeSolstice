@@ -447,6 +447,11 @@ async def synthesize_speech(
         )
 
     settings = get_settings()
+    effective_timeout = (
+        settings.voice_long_tts_timeout_seconds
+        if len(cleaned_text) > 2500
+        else settings.voice_timeout_seconds
+    )
     logger.info(
         "Voice synthesize request user_id=%s chars=%d lang=%s",
         user_id,
@@ -459,9 +464,9 @@ async def synthesize_speech(
             provider.synthesize(
                 text=cleaned_text,
                 language_code=normalized_lang,
-                timeout_seconds=settings.voice_timeout_seconds,
+                timeout_seconds=effective_timeout,
             ),
-            timeout=settings.voice_timeout_seconds,
+            timeout=effective_timeout,
         )
     except asyncio.CancelledError:
         raise

@@ -15,7 +15,8 @@ from app.services.voice_service import (
 
 
 @pytest.fixture(autouse=True)
-def _reset_limiter() -> None:
+def _reset_limiter(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SARVAM_API_KEY", "")
     get_settings.cache_clear()
     reset_voice_rate_limiter()
     yield

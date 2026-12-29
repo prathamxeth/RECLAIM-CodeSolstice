@@ -7,7 +7,8 @@ import {
   setAuthCookies,
 } from "@/lib/bffAuth";
 
-const VOICE_BFF_TIMEOUT_MS = 35_000;
+export const VOICE_BFF_TIMEOUT_MS = 35_000;
+export const VOICE_LONG_TTS_BFF_TIMEOUT_MS = 100_000;
 
 export interface BffVoiceProxyResult {
   upstream: Response;
@@ -55,7 +56,8 @@ function linkAbortSignal(
 export async function forwardVoiceRequest(
   req: NextRequest,
   backendPath: string,
-  buildRequestInit: (token: string, requestId: string, signal: AbortSignal) => RequestInit
+  buildRequestInit: (token: string, requestId: string, signal: AbortSignal) => RequestInit,
+  timeoutMs: number = VOICE_BFF_TIMEOUT_MS
 ): Promise<BffVoiceProxyResult | NextResponse> {
   const requestId = getOrCreateRequestId(req);
 
@@ -89,7 +91,7 @@ export async function forwardVoiceRequest(
   }
 
   const targetUrl = `${BACKEND_URL}${backendPath}`;
-  const { signal, cleanup, didTimeout } = linkAbortSignal(req.signal, VOICE_BFF_TIMEOUT_MS);
+  const { signal, cleanup, didTimeout } = linkAbortSignal(req.signal, timeoutMs);
 
   try {
     let activeToken = accessToken;

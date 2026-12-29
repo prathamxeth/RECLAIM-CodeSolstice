@@ -217,3 +217,70 @@ test('Voice BFF synthesize forwards Retry-After on upstream 429 rate limits', as
   assert.equal(res.headers.get('Retry-After'), '45');
   assert.equal(res.headers.get('X-Request-ID'), 'tts-429-req');
 });
+
+test('Voice BFF synthesize uses 100s timeout for >2500-char TTS, 35s for short TTS, and cancels upstream on disconnect', async () => {
+  const scheduledTimeouts: number[] = [];
+  const origSetTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = ((fn: (...args: unknown[]) => void, delay?: number, ...args: unknown[]) => {
+    if (typeof delay === 'number' && delay >= 30_000) {
+      scheduledTimeouts.push(delay);
+    }
+    return origSetTimeout(fn, delay, ...args);
+  }) as typeof setTimeout;
+
+  try {
+    globalThis.fetch = (async () =>
+      new Response(new Uint8Array([0x52, 0x49, 0x46, 0x46]), {
+        status: 200,
+        headers: { 'Content-Type': 'audio/wav' },
+      })) as typeof fetch;
+
+    const shortReq = new NextRequest('http://localhost:3000/api/voice/synthesize', {
+      method: 'POST',
+      headers: {
+        origin: 'http://localhost:3000',
+        host: 'localhost:3000',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ text: 'Short text.', language_code: 'en-IN' }),
+    });
+    assert.equal((await synthesizeRoute.POST(shortReq)).status, 200);
+
+    const longReq = new NextRequest('http://localhost:3000/api/voice/synthesize', {
+      method: 'POST',
+      headers: {
+        origin: 'http://localhost:3000',
+        host: 'localhost:3000',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ text: 'Take a calm breath. '.repeat(150), language_code: 'en-IN' }),
+    });
+    assert.equal((await synthesizeRoute.POST(longReq)).status, 200);
+    assert.deepEqual(scheduledTimeouts, [35_000, 100_000]);
+
+    // Client disconnect cancels upstream fetch signal on long TTS
+    const disconnectCtrl = new AbortController();
+    let upstreamSignalAborted = false;
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      disconnectCtrl.abort();
+      upstreamSignalAborted = Boolean(init?.signal?.aborted);
+      throw new DOMException('Client disconnected', 'AbortError');
+    }) as typeof fetch;
+
+    const abortReq = new NextRequest('http://localhost:3000/api/voice/synthesize', {
+      method: 'POST',
+      headers: {
+        origin: 'http://localhost:3000',
+        host: 'localhost:3000',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ text: 'Take a calm breath. '.repeat(150), language_code: 'en-IN' }),
+      signal: disconnectCtrl.signal,
+    });
+    const abortRes = await synthesizeRoute.POST(abortReq);
+    assert.equal(abortRes.status, 499);
+    assert.equal(upstreamSignalAborted, true);
+  } finally {
+    globalThis.setTimeout = origSetTimeout;
+  }
+});

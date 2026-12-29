@@ -386,3 +386,62 @@ def test_http_tts_long_text_segmentation_and_limits(client: TestClient) -> None:
     )
     assert mp3_res.status_code == 422
     assert mp3_res.json()["detail"]["code"] == "text_too_long"
+
+
+def test_long_tts_uses_dedicated_timeout_while_short_tts_and_stt_keep_standard_timeout(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    recorded_timeouts: list[tuple[str, float]] = []
+
+    class _TimeoutRecordingProvider:
+        async def transcribe(self, **kwargs):
+            recorded_timeouts.append(("stt", kwargs["timeout_seconds"]))
+            from app.services.voice_service import VoiceTranscriptionResult
+
+            return VoiceTranscriptionResult(transcript="ok", detected_language="en-IN")
+
+        async def synthesize(self, **kwargs):
+            recorded_timeouts.append(("tts", kwargs["timeout_seconds"]))
+            from app.services.voice_service import VoiceSynthesisResult
+
+            if str(kwargs.get("text", "")).startswith("slow-long"):
+                await asyncio.sleep(0.2)
+            return VoiceSynthesisResult(audio_bytes=_make_wav_bytes(100), content_type="audio/wav")
+
+    app.dependency_overrides[get_voice_provider] = lambda: _TimeoutRecordingProvider()
+    headers = _register_headers(client, "ttstimeout@reclaim.app")
+
+    stt_res = client.post(
+        "/api/v1/voice/transcribe",
+        headers=headers,
+        files={"audio": ("short.wav", _make_wav_bytes(400), "audio/wav")},
+    )
+    assert stt_res.status_code == 200
+
+    short_tts = client.post(
+        "/api/v1/voice/synthesize",
+        headers=headers,
+        json={"text": "Short guidance.", "language_code": "en-IN"},
+    )
+    assert short_tts.status_code == 200
+
+    long_tts = client.post(
+        "/api/v1/voice/synthesize",
+        headers=headers,
+        json={"text": ("Take one breath. " * 200).strip(), "language_code": "en-IN"},
+    )
+    assert long_tts.status_code == 200
+
+    assert recorded_timeouts == [("stt", 30.0), ("tts", 30.0), ("tts", 90.0)]
+
+    # Verify long TTS timeout returns 504 voice_provider_timeout when exceeded
+    monkeypatch.setenv("VOICE_LONG_TTS_TIMEOUT_SECONDS", "0.05")
+    get_settings.cache_clear()
+    timeout_res = client.post(
+        "/api/v1/voice/synthesize",
+        headers=headers,
+        json={"text": "slow-long " * 300, "language_code": "en-IN"},
+    )
+    assert timeout_res.status_code == 504
+    assert timeout_res.json()["detail"]["code"] == "voice_provider_timeout"
