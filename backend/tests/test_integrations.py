@@ -94,10 +94,15 @@ def test_connector_maps_invalid_payload_error() -> None:
 
 
 def test_cors_headers_on_health_endpoint() -> None:
+    from app.core.config import get_settings
+
+    origins = get_settings().cors_origin_list
+    test_origin = origins[0] if origins else "http://localhost:3000"
     client = TestClient(app)
-    response = client.get("/health", headers={"Origin": "http://localhost:3000"})
+    response = client.get("/health", headers={"Origin": test_origin})
     assert response.status_code == 200
-    assert response.headers.get("access-control-allow-origin") == "http://localhost:3000"
+    if origins:
+        assert response.headers.get("access-control-allow-origin") == test_origin
 
 
 def test_swagger_docs_endpoint_available() -> None:

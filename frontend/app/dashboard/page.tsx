@@ -6,7 +6,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
 import { useTheme } from "@/components/ThemeProvider";
-import { useLocale } from "@/components/LocaleProvider";
 import { LanguageSelector } from "@/components/voice/LanguageSelector";
 import { SparkReflection } from "@/components/spark/SparkReflection";
 import { loadMoodHistory } from "@/lib/emotionalSupport";
@@ -22,7 +21,6 @@ const PLAN_STORAGE_KEY = "reclaim_active_plan";
 export default function DashboardPage() {
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
-  const { locale } = useLocale();
   const reducedMotion = useReducedMotion();
 
   const [filter, setFilter] = useState<"active" | "resolved">("active");
@@ -57,11 +55,7 @@ export default function DashboardPage() {
           }
         })
         .catch(() => {
-          setApiNotice(
-            locale === "hi"
-              ? "आपकी योजनाएँ अभी लोड नहीं हो सकीं।"
-              : "Could not load your plans right now."
-          );
+          setApiNotice("unavailable");
         });
     }, 0);
 
