@@ -11,6 +11,9 @@ import { StatusShimmer } from "@/components/motion/StatusShimmer";
 import { StatusTransition } from "@/components/motion/StatusTransition";
 import { SparkAvatar } from "@/components/spark/SparkAvatar";
 import { useTheme } from "@/components/ThemeProvider";
+import { useLocale } from "@/components/LocaleProvider";
+import { LanguageSelector } from "@/components/voice/LanguageSelector";
+import { EditorialReveal } from "@/components/motion/EditorialReveal";
 import { loadSavedMood } from "@/lib/emotionalSupport";
 import type { SparkActivity, SparkMood } from "@/lib/sparkMotion";
 import { blurToFocus, PETERIK_EASE, softFadeUp } from "@/lib/motion";
@@ -34,6 +37,7 @@ const STAGE_LABELS: Record<PixelMatrixStage, string> = {
 export default function AnalysisPage() {
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
+  const { messages } = useLocale();
   const reducedMotion = useReducedMotion();
   const abortRef = useRef<AbortController | null>(null);
 
@@ -192,27 +196,26 @@ export default function AnalysisPage() {
             <span className="h-1.5 w-5 rounded-full bg-[var(--primary)]" />
           </div>
 
+          <LanguageSelector />
+
           <button
             type="button"
             onClick={toggleTheme}
             aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-            className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]"
+            className="min-h-[44px] rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]"
           >
-            {theme === "dark" ? "Light" : "Dark"}
+            {theme === "dark" ? messages.common.light : messages.common.dark}
           </button>
         </div>
       </header>
 
       {/* Main Analysis Content */}
       <main className="mx-auto my-auto flex w-full max-w-2xl flex-col items-start py-10 sm:py-14">
-        <motion.h1
-          initial={reducedMotion ? false : blurToFocus.initial}
-          animate={blurToFocus.animate}
-          transition={{ duration: 0.45, ease: PETERIK_EASE }}
-          className="font-[family-name:var(--font-serif)] text-4xl leading-[1.08] tracking-tight text-[var(--text)] sm:text-5xl"
-        >
-          Finding your <span className="italic">next step.</span>
-        </motion.h1>
+        <EditorialReveal>
+          <h1 className="font-[family-name:var(--font-serif)] text-4xl leading-[1.12] tracking-tight text-[var(--text)] sm:text-5xl">
+            {messages.analysis.headline}
+          </h1>
+        </EditorialReveal>
 
         <motion.p
           initial={reducedMotion ? false : softFadeUp.initial}
@@ -224,7 +227,7 @@ export default function AnalysisPage() {
           }}
           className="mt-3 text-base text-[var(--text-secondary)] sm:text-lg"
         >
-          Breaking your situation into manageable actions.
+          {messages.analysis.supporting}
         </motion.p>
 
         {/* Animated Pixel-Cross Matrix + Spark + Ambient Particles */}
@@ -278,7 +281,7 @@ export default function AnalysisPage() {
               onClick={handleCancel}
               className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)] sm:text-sm"
             >
-              Cancel
+              {messages.common.cancel}
             </button>
           )}
 
@@ -291,13 +294,13 @@ export default function AnalysisPage() {
                   onClick={() => void runAnalysis()}
                   className="rounded-full bg-[var(--primary)] px-5 py-2 text-xs font-medium text-white sm:text-sm"
                 >
-                  Retry
+                  {messages.common.retry}
                 </button>
                 <Link
                   href="/intake"
-                  className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-xs font-medium text-[var(--text)] sm:text-sm"
+                  className="inline-flex min-h-[44px] items-center rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-xs font-medium text-[var(--text)] sm:text-sm"
                 >
-                  Back to situation intake
+                  {messages.analysis.backToIntake}
                 </Link>
                 {process.env.NODE_ENV === "development" && (
                   <button
