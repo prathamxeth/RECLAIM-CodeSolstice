@@ -19,6 +19,7 @@ import {
   buildNextStepSpeechText,
   selectNextAction,
 } from "@/lib/recoveryNextStep";
+import { isCanonicalUuid } from "@/lib/uuidGuard";
 import {
   getSupportiveAcknowledgment,
   loadSavedMood,
@@ -72,7 +73,7 @@ export default function RecoveryPage() {
 
   useEffect(() => {
     const id = plan?.id;
-    if (!id || id === "dev-laptop-crash-fixture") return;
+    if (!id || id === "dev-laptop-crash-fixture" || !isCanonicalUuid(id)) return;
     let cancelled = false;
     (async () => {
       try {
@@ -145,6 +146,10 @@ export default function RecoveryPage() {
       }
       return;
     }
+    if (!isCanonicalUuid(id)) {
+      setPlan(prevPlan);
+      return;
+    }
 
     try {
       const res = await fetch(`/api/proxy/actions/${id}`, {
@@ -213,6 +218,7 @@ export default function RecoveryPage() {
       }
       return;
     }
+    if (!isCanonicalUuid(plan.id)) return;
     try {
       const res = await fetch(`/api/proxy/situations/${plan.id}`, {
         method: "PATCH",
@@ -636,7 +642,7 @@ export default function RecoveryPage() {
                   onSelect={async (next) => {
                     setMood(next);
                     saveMood(next, plan?.id);
-                    if (plan?.id && !plan.isDevFixture) {
+                    if (plan?.id && !plan.isDevFixture && isCanonicalUuid(plan.id)) {
                       try {
                         await fetch(`/api/proxy/situations/${plan.id}/check-ins`, {
                           method: "POST",
