@@ -138,6 +138,14 @@ export default function RecoveryPage() {
       // sessionStorage unavailable
     }
 
+    if (plan.isDevFixture) {
+      if (nextCompleted) {
+        setSparkActionId(id);
+        setTimeout(() => setSparkActionId(null), 550);
+      }
+      return;
+    }
+
     try {
       const res = await fetch(`/api/proxy/actions/${id}`, {
         method: "PATCH",
@@ -195,6 +203,16 @@ export default function RecoveryPage() {
 
   const handleMarkResolved = async () => {
     if (!plan) return;
+    if (plan.isDevFixture) {
+      const next: RecoveryPlanResponse = { ...plan, status: "resolved" };
+      setPlan(next);
+      try {
+        sessionStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // sessionStorage unavailable
+      }
+      return;
+    }
     try {
       const res = await fetch(`/api/proxy/situations/${plan.id}`, {
         method: "PATCH",
@@ -618,7 +636,7 @@ export default function RecoveryPage() {
                   onSelect={async (next) => {
                     setMood(next);
                     saveMood(next, plan?.id);
-                    if (plan?.id) {
+                    if (plan?.id && !plan.isDevFixture) {
                       try {
                         await fetch(`/api/proxy/situations/${plan.id}/check-ins`, {
                           method: "POST",
