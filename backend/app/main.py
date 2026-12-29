@@ -9,9 +9,14 @@ from app.api.dashboard import router as dashboard_router
 from app.api.health import router as health_router
 from app.api.situations import router as situations_router
 from app.api.users import router as users_router
+from app.api.voice import router as voice_router
 from app.core.config import get_settings
 from app.core.logging import setup_logging
 from app.services.ai_service import AIServiceUnavailableError
+from app.services.voice_service import (
+    VoiceProviderTimeoutError,
+    VoiceProviderUnavailableError,
+)
 
 settings = get_settings()
 setup_logging(settings.log_level)
@@ -52,6 +57,40 @@ async def ai_service_unavailable_handler(
     )
 
 
+@app.exception_handler(VoiceProviderUnavailableError)
+async def voice_provider_unavailable_handler(
+    _request: Request,
+    exc: VoiceProviderUnavailableError,
+) -> JSONResponse:
+    """Return an explicit 503 response when the voice provider is not wired."""
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={
+            "detail": {
+                "code": "voice_provider_unavailable",
+                "message": str(exc),
+            }
+        },
+    )
+
+
+@app.exception_handler(VoiceProviderTimeoutError)
+async def voice_provider_timeout_handler(
+    _request: Request,
+    exc: VoiceProviderTimeoutError,
+) -> JSONResponse:
+    """Return an explicit 504 response when the voice provider times out."""
+    return JSONResponse(
+        status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+        content={
+            "detail": {
+                "code": "voice_provider_timeout",
+                "message": str(exc),
+            }
+        },
+    )
+
+
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(
     request: Request,
@@ -81,4 +120,5 @@ app.include_router(users_router)
 app.include_router(situations_router)
 app.include_router(actions_router)
 app.include_router(dashboard_router)
+app.include_router(voice_router)
 logger.info("FastAPI application initialized in %s mode", settings.app_env)

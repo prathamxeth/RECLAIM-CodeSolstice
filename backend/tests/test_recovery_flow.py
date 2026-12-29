@@ -359,3 +359,56 @@ def test_invalid_request_handling_returns_422(client: TestClient) -> None:
         ).status_code
         == 422
     )
+
+
+def test_checkins_support_all_12_spark_moods_and_newest_first_history(
+    client: TestClient,
+) -> None:
+    headers = _register_headers(client, "sparkmoods@reclaim.app", "Mood User")
+    sit_id = client.post(
+        "/api/v1/situations",
+        headers=headers,
+        json={
+            "title": "Emotional check-in history test",
+            "description": "Verifying all 12 Spark moods persist cleanly.",
+            "category": "personal",
+            "urgency": "medium",
+        },
+    ).json()["id"]
+
+    spark_moods = [
+        "overwhelmed",
+        "steady",
+        "relieved",
+        "anxious",
+        "calm",
+        "frustrated",
+        "hopeful",
+        "exhausted",
+        "focused",
+        "uncertain",
+        "grateful",
+        "determined",
+    ]
+    for idx, mood in enumerate(spark_moods):
+        res = client.post(
+            f"/api/v1/situations/{sit_id}/check-ins",
+            headers=headers,
+            json={
+                "mood": mood,
+                "optional_feedback": f"Reflection entry {idx + 1}",
+            },
+        )
+        assert res.status_code == 201
+        body = res.json()
+        assert body["mood"] == mood
+        assert body["optional_feedback"] == f"Reflection entry {idx + 1}"
+
+    history = client.get(f"/api/v1/situations/{sit_id}/check-ins", headers=headers)
+    assert history.status_code == 200
+    items = history.json()
+    assert len(items) == 12
+    assert {item["mood"] for item in items} == set(spark_moods)
+    # Ordered newest-first
+    timestamps = [item["created_at"] for item in items]
+    assert timestamps == sorted(timestamps, reverse=True)

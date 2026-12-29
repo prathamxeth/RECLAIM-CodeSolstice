@@ -32,3 +32,11 @@ services:
         sync: false
       - key: AI_SERVICE_TIMEOUT_SECONDS
         value: "45.0"
+      - key: VOICE_MAX_UPLOAD_BYTES
+        value: "10485760"
+      - key: VOICE_MAX_DURATION_SECONDS
+        value: "120"
+      - key: VOICE_TIMEOUT_SECONDS
+        value: "30.0"
+      - key: VOICE_RATE_LIMIT_PER_MINUTE
+        value: "20"

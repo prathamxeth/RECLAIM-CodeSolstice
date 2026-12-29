@@ -97,3 +97,9 @@
 - **Verification Performed:**
   - Verified live Render `POST /api/v1/situations/persist-plan` (`201`), idempotency retry (`SAME_ID=True`), and `GET` citation persistence using a temporary synthetic user (`DELETE /api/v1/users/me` -> `204`).
   - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `24 passed` (including `test_persist_plan_handles_bff_situation_alias_nulls_and_long_titles`).
+
+## Phase 11C — Backend Reliability & Voice API Foundation (`feature/backend`, 2026-12-29)
+- **AI Assistant Used:** Antigravity assisted Sumit with diagnosing Render vs AI/RAG `AI_SERVICE_API_KEY` alignment, designing the `VoiceProvider` protocol (`backend/app/services/voice_service.py`), implementing `POST /api/v1/voice/transcribe` and `POST /api/v1/voice/synthesize` (`backend/app/api/voice.py`, `backend/app/schemas/voice.py`), configuring `VOICE_*` guardrails in `backend/app/core/config.py`, `backend/.env.example`, and `render.yaml`, and writing unit tests (`backend/tests/test_voice.py` and Spark mood check-in coverage in `backend/tests/test_recovery_flow.py`).
+- **Verification Performed:**
+  - Checked live Render `/health` (`200`), `/persist-plan` (`201` + idempotency + citation persistence, synthetic user deleted via `DELETE /api/v1/users/me` -> `204`), `/plan` & `/replan` & `/follow-up` (`503 ai_service_unavailable`), and `reclaim-codesolstice-bx5l` `/api/v1/ai/analyze` (`200`) with all secrets redacted.
+  - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `32 passed` (zero audio bytes or transcript text logged; zero migrations added).

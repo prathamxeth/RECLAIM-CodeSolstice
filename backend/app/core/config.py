@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     ai_service_url: str = ""
     ai_service_api_key: str = ""
     ai_service_timeout_seconds: float = 45.0
+    voice_max_upload_bytes: int = 10_485_760
+    voice_max_duration_seconds: int = 120
+    voice_timeout_seconds: float = 30.0
+    voice_rate_limit_per_minute: int = 20
 
     model_config = SettingsConfigDict(
         env_file=".env",
