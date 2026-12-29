@@ -220,6 +220,13 @@ def _map_sarvam_http_error(res: httpx.Response) -> VoiceProviderRequestError:
             recoverable=False,
         )
     if res.status_code in {400, 422}:
+        if "duration" in message_str or "30 second" in message_str or "too long" in message_str:
+            return VoiceProviderRequestError(
+                status_code=400,
+                code="invalid_audio_duration",
+                message=f"Audio duration exceeds the {SARVAM_STT_MAX_DURATION_SECONDS}-second limit.",
+                recoverable=False,
+            )
         if "silence" in message_str or "no speech" in message_str or "empty" in message_str:
             return VoiceProviderRequestError(
                 status_code=422,

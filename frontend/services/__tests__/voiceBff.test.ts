@@ -180,3 +180,40 @@ test('Voice BFF returns 401 without cookies and handles AbortSignal cancellation
   const cancelJson = (await cancelRes.json()) as { detail: { code: string } };
   assert.equal(cancelJson.detail.code, 'client_cancelled');
 });
+
+test('Voice BFF synthesize forwards Retry-After on upstream 429 rate limits', async () => {
+  globalThis.fetch = (async () =>
+    new Response(
+      JSON.stringify({
+        detail: {
+          code: 'voice_provider_rate_limited',
+          message: 'Rate limit reached',
+          recoverable: true,
+        },
+      }),
+      {
+        status: 429,
+        headers: {
+          'Content-Type': 'application/json',
+          'Retry-After': '45',
+          'X-Request-ID': 'tts-429-req',
+        },
+      }
+    )) as typeof fetch;
+
+  const req = new NextRequest('http://localhost:3000/api/voice/synthesize', {
+    method: 'POST',
+    headers: {
+      origin: 'http://localhost:3000',
+      host: 'localhost:3000',
+      'Content-Type': 'application/json',
+      'X-Request-ID': 'tts-429-req',
+    },
+    body: JSON.stringify({ text: 'Namaste', language_code: 'hi-IN' }),
+  });
+
+  const res = await synthesizeRoute.POST(req);
+  assert.equal(res.status, 429);
+  assert.equal(res.headers.get('Retry-After'), '45');
+  assert.equal(res.headers.get('X-Request-ID'), 'tts-429-req');
+});
