@@ -71,3 +71,7 @@
 - Audited `origin/feature/ai-rag` (`23e7f33`, `frontend/app/api/ai/stream/route.ts`) against `feature/backend` models and services.
 - Implemented `POST /api/v1/situations/persist-plan` (`PersistPlanRequest`, `persist_streamed_plan`) to atomically persist `situations`, `situation_context`, `recovery_plans` (`version`, `title`, `summary`, `explanation`, `sources`), and `actions` (`priority`, `position`, `sources`) in a single transaction with `db.rollback()` and `idempotency_key` support (zero new migrations).
 - Added `backend/tests/test_persist_plan.py` and verified `23/23` Pytest tests passing.
+
+## 2026-12-29 — Phase 10D: Production Recovery Failure Investigation (`feature/backend` — Sumit)
+- Audited live Render `/persist-plan` (`201` + idempotency + `sources` persistence verified), Render `/plan`/`/replan`/`/follow-up` (`503` due to `AI_SERVICE_API_KEY` mismatch/absence), and `reclaim-codesolstice-bx5l` `/api/v1/ai/analyze/stream` (`pipeline.py` emits `"AI generation service is currently unavailable."` on intermittent Gemini failures).
+- Hardened `PersistPlanRequest` and `PersistPlanActionInput` in `backend/app/schemas/recovery.py` to accept `"situation"` alias, normalize `null`/empty optional fields, and clamp titles to 200 chars; verified `24/24` Pytest tests passing.

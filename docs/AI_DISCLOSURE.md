@@ -91,3 +91,9 @@
 - **AI Assistant Used:** Antigravity assisted Sumit with auditing `origin/feature/ai-rag` (`23e7f33`) and implementing `POST /api/v1/situations/persist-plan` with single-transaction rollback, `idempotency_key` deduplication, and `test_persist_plan.py`.
 - **Verification Performed:**
   - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `23 passed` (including atomic plan/action citation persistence, idempotent retry deduplication, simulated commit-failure rollback leaving zero orphan rows, cross-user `404` isolation, and `/api/v1/dashboard` verification).
+
+## Phase 10D — Production Recovery Failure Investigation (`feature/backend`, 2026-12-29)
+- **AI Assistant Used:** Antigravity assisted Sumit with auditing live Render `/persist-plan`, `/plan`, `/replan`, `/follow-up`, and `reclaim-codesolstice-bx5l` `/api/v1/ai/analyze` & `/stream`, plus hardening `PersistPlanRequest` against BFF/LLM payload edge cases.
+- **Verification Performed:**
+  - Verified live Render `POST /api/v1/situations/persist-plan` (`201`), idempotency retry (`SAME_ID=True`), and `GET` citation persistence using a temporary synthetic user (`DELETE /api/v1/users/me` -> `204`).
+  - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `24 passed` (including `test_persist_plan_handles_bff_situation_alias_nulls_and_long_titles`).

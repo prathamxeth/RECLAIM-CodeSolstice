@@ -207,3 +207,40 @@ def test_persist_plan_cross_user_isolation_and_openapi(client: TestClient) -> No
     openapi = client.get("/openapi.json")
     assert openapi.status_code == 200
     assert "/api/v1/situations/persist-plan" in openapi.json()["paths"]
+
+
+def test_persist_plan_handles_bff_situation_alias_nulls_and_long_titles(
+    client: TestClient,
+) -> None:
+    headers = _register_headers(client, "bff-edge@reclaim.app")
+    long_title = "Very Long AI Plan Title " * 12  # > 200 chars
+
+    res = client.post(
+        "/api/v1/situations/persist-plan",
+        headers=headers,
+        json={
+            "idempotency_key": "   ",
+            "situation": "My laptop crashed before submission.",
+            "category": "",
+            "urgency": None,
+            "plan_title": long_title,
+            "summary": None,
+            "sources": None,
+            "actions": [
+                {
+                    "title": long_title,
+                    "explanation": None,
+                    "priority": "",
+                    "sources": None,
+                }
+            ],
+        },
+    )
+    assert res.status_code == 201
+    data = res.json()
+    assert data["category"] == "general"
+    assert data["urgency"] == "medium"
+    assert len(data["latest_plan"]["title"]) == 200
+    assert len(data["latest_plan"]["actions"][0]["title"]) == 200
+    assert data["latest_plan"]["actions"][0]["priority"] == "medium"
+    assert data["latest_plan"]["actions"][0]["description"] == ""
