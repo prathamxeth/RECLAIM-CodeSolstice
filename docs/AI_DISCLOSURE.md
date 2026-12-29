@@ -78,3 +78,11 @@
   - Verified additive migration `517dbfaf4d9f -> f1874f62662f` in `reclaim_db`.
   - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `20 passed` (covering live AI contract mapping, timeout/`502`/`503`/invalid-JSON fallback with zero partial DB writes, duplicate-plan protection, auth/refresh rotation, cross-user isolation, and BFF compatibility).
   - Verified live Render production endpoints (`auth/register`, `auth/login`, `auth/refresh`, manual actions, situation resolve/reopen, `dashboard`, `DELETE /users/me`), raised default `AI_SERVICE_TIMEOUT_SECONDS` to `45.0`, and verified all 3 demo scenarios directly against `https://reclaim-codesolstice-bx5l.onrender.com/api/v1/ai/analyze`.
+
+## Phase 07 — Production Database & AI Service Verification (`feature/backend`, 2026-12-29)
+- **AI Assistant Used:** Antigravity assisted Sumit with running redacted Phase 07 deployment, migration-chain, cross-user isolation, non-mutating `/follow-up`, and Pytest verification checks.
+- **Verification Performed:**
+  - Verified live Render `/health` (`ok`, `production`) and `/openapi.json` (`0.3.0`, `16` paths) and confirmed `9a1f2c3d4e5b` is absent from `backend/alembic/versions/` and `alembic_version`.
+  - Verified local PostgreSQL `reclaim_db` at `f1874f62662f` (`recovery_plans.sources` and `actions.sources` as `jsonb`, `NOT NULL`, default `'[]'::jsonb`); direct SQL access to production Neon was not run locally because `backend/.env` points to `localhost:5432/reclaim_db`.
+  - Verified live Render synthetic user flow (`register` -> `login` -> `refresh` rotation -> `POST /situations` -> `/follow-up` non-mutation -> cross-user `404` isolation -> `DELETE /users/me` `204`); `/plan` and `/follow-up` returned `503` pending matching `AI_SERVICE_API_KEY` configuration in Render.
+  - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `20 passed`.

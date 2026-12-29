@@ -61,3 +61,8 @@
 - Added additive Alembic migration `f1874f62662f` (`down_revision = 517dbfaf4d9f`) adding nullable `recovery_plans.title` and `recovery_plans.explanation`.
 - Added atomic transaction rollback and duplicate-plan protection in `situation_service.py`; verified `20/20` Pytest tests passing.
 - Raised default `AI_SERVICE_TIMEOUT_SECONDS` to `45.0` and added safe upstream HTTP status logging in `ai_service.py` after verifying live Render production workflows and all 3 demo scenarios on `reclaim-codesolstice-bx5l.onrender.com`.
+
+## 2026-12-29 — Phase 07: Production DB & AI Service Verification (`feature/backend` — Sumit)
+- Verified live Render deployment (`/health` `ok`, `/openapi.json` `16` paths) and confirmed linear Alembic chain `d45cbc638d53 -> 517dbfaf4d9f -> f1874f62662f` without `9a1f2c3d4e5b`.
+- Verified `recovery_plans.sources` and `actions.sources` (`jsonb`, `NOT NULL`, `'[]'::jsonb`) in local `reclaim_db`; verified live Render auth rotation, `/follow-up` non-mutation, cross-user `404` isolation, and synthetic user cleanup (`204`).
+- Confirmed Render `/plan` and `/follow-up` fail closed (`503 ai_service_unavailable`) until matching `AI_SERVICE_API_KEY` is synced on Render; ran `pytest -v` (`20 passed`).
