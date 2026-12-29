@@ -6,6 +6,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
 import { useTheme } from "@/components/ThemeProvider";
+import { useLocale } from "@/components/LocaleProvider";
+import { LanguageSelector } from "@/components/voice/LanguageSelector";
 import { SparkReflection } from "@/components/spark/SparkReflection";
 import { loadMoodHistory } from "@/lib/emotionalSupport";
 import { blurToFocus, PETERIK_EASE } from "@/lib/motion";
@@ -20,6 +22,7 @@ const PLAN_STORAGE_KEY = "reclaim_active_plan";
 export default function DashboardPage() {
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
+  const { locale } = useLocale();
   const reducedMotion = useReducedMotion();
 
   const [filter, setFilter] = useState<"active" | "resolved">("active");
@@ -55,7 +58,9 @@ export default function DashboardPage() {
         })
         .catch(() => {
           setApiNotice(
-            "Backend situations endpoint is not connected yet; showing current session only."
+            locale === "hi"
+              ? "आपकी योजनाएँ अभी लोड नहीं हो सकीं।"
+              : "Could not load your plans right now."
           );
         });
     }, 0);
@@ -112,6 +117,7 @@ export default function DashboardPage() {
           >
             New situation
           </Link>
+          <LanguageSelector />
           <button
             type="button"
             onClick={toggleTheme}

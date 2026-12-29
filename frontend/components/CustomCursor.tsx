@@ -109,7 +109,7 @@ export function CustomCursor() {
     >
       {isInteractive ? (
         /* Golden four-point sparkle over interactive elements */
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none">
           <path
             d="M12 2L14.2 9.8L22 12L14.2 14.2L12 22L9.8 14.2L2 12L9.8 9.8L12 2Z"
             fill="var(--sparkle-gold)"
@@ -117,7 +117,7 @@ export function CustomCursor() {
         </svg>
       ) : (
         /* Minimal Cobalt editorial pixel cross */
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none">
           <path
             d="M7 1V13M1 7H13"
             stroke="var(--primary)"

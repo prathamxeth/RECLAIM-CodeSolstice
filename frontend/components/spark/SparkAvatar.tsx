@@ -49,7 +49,7 @@ export function SparkAvatar({
   return (
     <div
       style={{ width: size, height: size }}
-      className={`relative inline-flex items-center justify-center rounded-full bg-[#E8EFFD] dark:bg-[#5275F0]/15 ${className}`}
+      className={`relative inline-flex items-center justify-center rounded-full bg-[var(--surface)] ${className}`}
       role="img"
       aria-label={`Spark companion feeling ${mood}, ${activity}`}
     >

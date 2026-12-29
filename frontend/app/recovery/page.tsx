@@ -7,7 +7,14 @@ import { motion, useReducedMotion } from "motion/react";
 import { AnalysisPixelMatrix } from "@/components/AnalysisPixelMatrix";
 import { SparkAvatar } from "@/components/spark/SparkAvatar";
 import { SparkCheckIn } from "@/components/spark/SparkCheckIn";
+import { RecoveryProgress } from "@/components/motion/RecoveryProgress";
 import { useTheme } from "@/components/ThemeProvider";
+import { useLocale } from "@/components/LocaleProvider";
+import { LanguageSelector } from "@/components/voice/LanguageSelector";
+import { VoiceComposer } from "@/components/voice/VoiceComposer";
+import { VoicePlayback } from "@/components/voice/VoicePlayback";
+import { ResponseReveal } from "@/components/motion/ResponseReveal";
+import { CompletionSpark } from "@/components/motion/CompletionSpark";
 import {
   getSupportiveAcknowledgment,
   loadSavedMood,
@@ -25,6 +32,7 @@ const PLAN_STORAGE_KEY = "reclaim_active_plan";
 
 export default function RecoveryPage() {
   const { theme, toggleTheme } = useTheme();
+  const { locale, messages } = useLocale();
   const reducedMotion = useReducedMotion();
   const abortRef = useRef<AbortController | null>(null);
 
@@ -34,6 +42,10 @@ export default function RecoveryPage() {
   const [followUpLoading, setFollowUpLoading] = useState(false);
   const [followUpError, setFollowUpError] = useState<string | null>(null);
   const [followUpAnswer, setFollowUpAnswer] = useState<string | null>(null);
+  const [followUpSources, setFollowUpSources] = useState<
+    Array<{ title?: string; url?: string; snippet?: string; excerpt?: string }>
+  >([]);
+  const [sparkActionId, setSparkActionId] = useState<string | null>(null);
   const [mood, setMood] = useState<SparkMood | null>(null);
   const [viewFullPlan, setViewFullPlan] = useState(false);
 
@@ -54,12 +66,65 @@ export default function RecoveryPage() {
     return () => clearTimeout(timer);
   }, []);
 
-  const toggleAction = (id: string) => {
+  useEffect(() => {
+    const id = plan?.id;
+    if (!id || id === "dev-laptop-crash-fixture") return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const [sitRes, ciRes] = await Promise.all([
+          fetch(`/api/proxy/situations/${id}`),
+          fetch(`/api/proxy/situations/${id}/check-ins`),
+        ]);
+        if (!cancelled && sitRes.ok) {
+          const detail = await sitRes.json();
+          if (detail?.latest_plan) {
+            setPlan((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    status: detail.status ?? prev.status,
+                    summary: detail.latest_plan.summary ?? prev.summary,
+                    actions: Array.isArray(detail.latest_plan.actions)
+                      ? detail.latest_plan.actions.map((a: { id: string; title: string; status?: string; explanation?: string; sources?: [] }) => ({
+                          id: a.id,
+                          title: a.title,
+                          completed: a.status === "completed",
+                          explanation: a.explanation,
+                          sources: a.sources,
+                        }))
+                      : prev.actions,
+                  }
+                : prev
+            );
+          }
+        }
+        if (!cancelled && ciRes.ok) {
+          const checkIns = (await ciRes.json()) as Array<{ mood: SparkMood }>;
+          if (Array.isArray(checkIns) && checkIns.length > 0) {
+            setMood(checkIns[0].mood);
+            saveMood(checkIns[0].mood, id);
+          }
+        }
+      } catch {
+        // preserve recovery access if hydration fails
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [plan?.id]);
+
+  const toggleAction = async (id: string) => {
     if (!plan) return;
+    const target = plan.actions.find((a) => a.id === id);
+    if (!target) return;
+    const nextCompleted = !target.completed;
+    const prevPlan = plan;
     const next: RecoveryPlanResponse = {
       ...plan,
       actions: plan.actions.map((a) =>
-        a.id === id ? { ...a, completed: !a.completed } : a
+        a.id === id ? { ...a, completed: nextCompleted } : a
       ),
     };
     setPlan(next);
@@ -67,6 +132,24 @@ export default function RecoveryPage() {
       sessionStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(next));
     } catch {
       // sessionStorage unavailable
+    }
+
+    try {
+      const res = await fetch(`/api/proxy/actions/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextCompleted ? "completed" : "pending" }),
+      });
+      if (!res.ok) {
+        setPlan(prevPlan);
+        return;
+      }
+      if (nextCompleted) {
+        setSparkActionId(id);
+        setTimeout(() => setSparkActionId(null), 550);
+      }
+    } catch {
+      setPlan(prevPlan);
     }
   };
 
@@ -92,6 +175,7 @@ export default function RecoveryPage() {
         controller.signal
       );
       setFollowUpAnswer(res.answer);
+      setFollowUpSources(res.sources ?? []);
       setFollowUp("");
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
@@ -105,14 +189,24 @@ export default function RecoveryPage() {
     }
   };
 
-  const handleMarkResolved = () => {
+  const handleMarkResolved = async () => {
     if (!plan) return;
-    const next: RecoveryPlanResponse = { ...plan, status: "resolved" };
-    setPlan(next);
     try {
-      sessionStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(next));
+      const res = await fetch(`/api/proxy/situations/${plan.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "resolved" }),
+      });
+      if (!res.ok) return;
+      const next: RecoveryPlanResponse = { ...plan, status: "resolved" };
+      setPlan(next);
+      try {
+        sessionStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // sessionStorage unavailable
+      }
     } catch {
-      // sessionStorage unavailable
+      // preserve current state on failure
     }
   };
 
@@ -158,15 +252,16 @@ export default function RecoveryPage() {
         <div className="flex items-center gap-3">
           <Link
             href="/intake"
-            className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]"
+            className="inline-flex min-h-[44px] items-center rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]"
           >
-            New situation
+            {messages.common.newSituation}
           </Link>
+          <LanguageSelector />
           <button
             type="button"
             onClick={toggleTheme}
             aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-            className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]"
+            className="min-h-[44px] rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]"
           >
             {theme === "dark" ? "Light" : "Dark"}
           </button>
@@ -220,9 +315,12 @@ export default function RecoveryPage() {
                   </p>
                 </div>
                 {plan.summary && (
-                  <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
-                    {plan.summary}
-                  </p>
+                  <div className="mt-2 space-y-2">
+                    <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+                      {plan.summary}
+                    </p>
+                    <VoicePlayback text={plan.summary} />
+                  </div>
                 )}
                 {isDistressed && !allCompleted && (
                   <button
@@ -240,7 +338,7 @@ export default function RecoveryPage() {
                     <span>
                       {completedCount} of {totalCount} actions completed
                     </span>
-                    <span>{progressPct}%</span>
+                    <RecoveryProgress completed={completedCount} total={totalCount} />
                   </div>
                   <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--border)]">
                     <motion.div
@@ -307,7 +405,7 @@ export default function RecoveryPage() {
                           className="flex flex-1 items-start gap-3.5 text-left"
                         >
                           <span
-                            className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border text-xs font-bold transition-colors ${
+                            className={`relative mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border text-xs font-bold transition-colors ${
                               action.completed
                                 ? "border-[var(--success)] bg-[var(--success)] text-white"
                                 : "border-[var(--border)] bg-transparent text-transparent"
@@ -315,6 +413,7 @@ export default function RecoveryPage() {
                             aria-hidden="true"
                           >
                             ✓
+                            <CompletionSpark active={sparkActionId === action.id} />
                           </span>
                           <span className="flex-1">
                             <span
@@ -407,38 +506,23 @@ export default function RecoveryPage() {
                       "linear-gradient(120deg, var(--primary), var(--accent-gold), var(--primary))",
                   }}
                 >
-                  <div className="flex items-end gap-3 rounded-[14.5px] bg-[var(--surface)] p-3.5">
-                    <textarea
-                      rows={2}
+                  <div className="rounded-[14.5px] bg-[var(--surface)]">
+                    <VoiceComposer
                       value={followUp}
-                      onChange={(e) => {
-                        setFollowUp(e.target.value);
+                      onChange={(val) => {
+                        setFollowUp(val);
                         if (followUpError) setFollowUpError(null);
                       }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && !e.shiftKey) {
-                          e.preventDefault();
-                          if (!followUpLoading) void handleFollowUpSubmit();
-                        }
+                      onSubmit={() => {
+                        if (!followUpLoading) void handleFollowUpSubmit();
                       }}
-                      placeholder="Still need help?"
-                      aria-label="Still need help?"
+                      placeholder={
+                        locale === "hi"
+                          ? "क्या आपको और मदद चाहिए?"
+                          : "Still need help?"
+                      }
                       disabled={followUpLoading}
-                      className="min-h-[48px] w-full resize-none bg-transparent text-sm text-[var(--text)] placeholder:font-[family-name:var(--font-serif)] placeholder:text-base placeholder:italic placeholder:text-[var(--text-secondary)] focus:outline-none disabled:opacity-60"
                     />
-                    <button
-                      type="button"
-                      onClick={() => void handleFollowUpSubmit()}
-                      disabled={followUpLoading || followUp.trim().length === 0}
-                      aria-label="Send follow-up question"
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--primary)] text-white disabled:opacity-40"
-                    >
-                      {followUpLoading ? (
-                        <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                      ) : (
-                        <span aria-hidden="true">→</span>
-                      )}
-                    </button>
                   </div>
                 </div>
 
@@ -466,18 +550,65 @@ export default function RecoveryPage() {
                 )}
 
                 {followUpAnswer && (
-                  <div className="border-t border-[var(--border)] pt-4 text-sm leading-relaxed text-[var(--text)]">
-                    {followUpAnswer}
-                  </div>
+                  <ResponseReveal>
+                    <div className="space-y-3 border-t border-[var(--border)] pt-4 text-sm leading-relaxed text-[var(--text)]">
+                      <p>{followUpAnswer}</p>
+                      {followUpSources.length > 0 && (
+                        <ul className="space-y-1.5 text-xs text-[var(--text-secondary)]">
+                          {followUpSources.map((src, idx) => (
+                            <li key={src.url ?? idx}>
+                              {src.url && /^https?:\/\//i.test(src.url) ? (
+                                <a
+                                  href={src.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="underline underline-offset-2 hover:text-[var(--primary)]"
+                                >
+                                  {src.title || src.url}
+                                </a>
+                              ) : (
+                                <span>{src.title}</span>
+                              )}
+                              {(src.snippet || src.excerpt) && (
+                                <p className="mt-0.5 opacity-80">
+                                  {src.snippet || src.excerpt}
+                                </p>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      <VoicePlayback text={followUpAnswer} />
+                    </div>
+                  </ResponseReveal>
                 )}
 
                 <SparkCheckIn
-                  heading="How are you feeling now?"
-                  supportingText="It's okay if things still feel difficult."
+                  heading={
+                    locale === "hi"
+                      ? "अब आप कैसा महसूस कर रहे हैं?"
+                      : "How are you feeling now?"
+                  }
+                  supportingText={
+                    locale === "hi"
+                      ? "अगर अभी भी मुश्किल लग रहा है तो कोई बात नहीं।"
+                      : "It's okay if things still feel difficult."
+                  }
                   selected={mood}
-                  onSelect={(next) => {
+                  onSelect={async (next) => {
                     setMood(next);
-                    saveMood(next);
+                    saveMood(next, plan?.id);
+                    if (plan?.id) {
+                      try {
+                        await fetch(`/api/proxy/situations/${plan.id}/check-ins`, {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ mood: next }),
+                        });
+                      } catch {
+                        // preserve access to recovery plan
+                      }
+                    }
                   }}
                 />
               </div>

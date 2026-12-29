@@ -6,6 +6,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
 import { AnalysisPixelMatrix } from "@/components/AnalysisPixelMatrix";
+import { AmbientParticles } from "@/components/motion/AmbientParticles";
+import { StatusShimmer } from "@/components/motion/StatusShimmer";
+import { StatusTransition } from "@/components/motion/StatusTransition";
 import { SparkAvatar } from "@/components/spark/SparkAvatar";
 import { useTheme } from "@/components/ThemeProvider";
 import { loadSavedMood } from "@/lib/emotionalSupport";
@@ -224,10 +227,21 @@ export default function AnalysisPage() {
           Breaking your situation into manageable actions.
         </motion.p>
 
-        {/* Animated Pixel-Cross Matrix + Spark */}
-        <div className="my-8 flex items-center gap-6 sm:my-10">
-          <AnalysisPixelMatrix stage={stage} isIndeterminate={loading} />
-          <SparkAvatar mood={mood} activity={sparkActivity} size={64} />
+        {/* Animated Pixel-Cross Matrix + Spark + Ambient Particles */}
+        <div className="relative my-8 flex flex-col items-center gap-4 sm:my-10">
+          <AmbientParticles
+            stage={stage}
+            className="pointer-events-none absolute -inset-6 h-40 w-72"
+          />
+          <div className="relative z-10 flex items-center gap-6">
+            <AnalysisPixelMatrix stage={stage} isIndeterminate={loading} />
+            <SparkAvatar mood={mood} activity={sparkActivity} size={64} />
+          </div>
+          <div className="relative z-10 text-sm font-medium text-[var(--text-primary)]">
+            <StatusShimmer active={stage !== "ready" && stage !== "unavailable"}>
+              <StatusTransition stage={stage} />
+            </StatusShimmer>
+          </div>
         </div>
 
         {/* Segmented Progress Indicator */}

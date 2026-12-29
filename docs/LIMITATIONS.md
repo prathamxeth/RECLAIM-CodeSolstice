@@ -14,3 +14,7 @@
 ## Phase 09E — Remaining Blockers (2026-12-29)
 - Live Render backend (`https://reclaim-codesolstice.onrender.com`) has not yet been deployed with `POST /api/v1/situations/persist-plan` from `integration/reclaim-final`, causing `/api/ai/stream` persistence to fail in live E2E testing.
 - `test_cors_headers_on_health_endpoint` in `backend/tests/test_integrations.py` fails locally when `http://localhost:3000` is not in `CORS_ORIGINS`.
+
+## Phase 11B — Voice & Bilingual Limitations (2026-12-29)
+- `POST /api/voice/transcribe` and `POST /api/voice/synthesize` backend BFF routes are not yet implemented; `VoiceComposer` and `VoicePlayback` display honest unavailable states while preserving text input.
+- Full EN/HI string coverage is complete on `/intake` and `/offline`, and partial on `/`, `/recovery`, `/dashboard`, `/analysis`, and `/login`.
