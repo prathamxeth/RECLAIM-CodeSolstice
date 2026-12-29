@@ -9,19 +9,20 @@ import { AnalysisPixelMatrix } from "@/components/AnalysisPixelMatrix";
 import { useTheme } from "@/components/ThemeProvider";
 import { blurToFocus, PETERIK_EASE, softFadeUp } from "@/lib/motion";
 import {
-  analyzeSituation,
   DEV_LAPTOP_CRASH_FIXTURE,
-  type AnalysisStage,
   type RecoveryPlanResponse,
 } from "@/lib/recoveryApi";
+import type { PixelMatrixStage } from "@/components/AnalysisPixelMatrix";
 
 const DRAFT_STORAGE_KEY = "reclaim_intake_draft";
 
-const STAGE_LABELS: Record<AnalysisStage, string> = {
+const STAGE_LABELS: Record<PixelMatrixStage, string> = {
   understanding: "Understanding your situation",
   retrieving: "Finding relevant information",
-  organizing: "Organizing recovery steps",
+  grounding: "Matching evidence",
+  planning: "Organizing recovery steps",
   ready: "Recovery plan ready",
+  unavailable: "Unable to retrieve guidance",
 };
 
 export default function AnalysisPage() {
@@ -30,7 +31,7 @@ export default function AnalysisPage() {
   const reducedMotion = useReducedMotion();
   const abortRef = useRef<AbortController | null>(null);
 
-  const [stage, setStage] = useState<AnalysisStage>("understanding");
+  const [stage, setStage] = useState<PixelMatrixStage>("understanding");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<RecoveryPlanResponse | null>(null);
@@ -59,9 +60,51 @@ export default function AnalysisPage() {
     }
 
     try {
-      const data = await analyzeSituation(description, controller.signal);
-      setStage("ready");
-      setResult(data);
+      const res = await fetch("/api/ai/stream", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ situation: description }),
+        signal: controller.signal,
+      });
+      if (!res.ok || !res.body) {
+        throw new Error(`Stream unavailable (${res.status})`);
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n\n");
+        buffer = lines.pop() ?? "";
+
+        for (const block of lines) {
+          const line = block.trim();
+          if (!line.startsWith("data:")) continue;
+          const event = JSON.parse(line.slice(5).trim()) as {
+            stage: PixelMatrixStage;
+            plan?: RecoveryPlanResponse;
+            message?: string;
+          };
+          setStage(event.stage);
+          if (event.stage === "ready" && event.plan) {
+            setResult(event.plan);
+            try {
+              sessionStorage.setItem(
+                "reclaim_active_plan",
+                JSON.stringify(event.plan)
+              );
+            } catch {
+              // sessionStorage unavailable
+            }
+          } else if (event.stage === "unavailable") {
+            setError(event.message || "AI service unavailable.");
+          }
+        }
+      }
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
         return;
@@ -159,15 +202,12 @@ export default function AnalysisPage() {
 
         {/* Animated Pixel-Cross Matrix */}
         <div className="my-8 sm:my-10">
-          <AnalysisPixelMatrix
-            stage={stage === "organizing" ? "planning" : stage}
-            isIndeterminate={loading}
-          />
+          <AnalysisPixelMatrix stage={stage} isIndeterminate={loading} />
         </div>
 
         {/* Segmented Progress Indicator */}
         <div className="flex w-full max-w-md items-center gap-2" aria-hidden="true">
-          {(["understanding", "retrieving", "organizing", "ready"] as const).map(
+          {(["understanding", "retrieving", "grounding", "planning", "ready"] as const).map(
             (s) => {
               const isCurrent = s === stage;
               const isReady = stage === "ready";

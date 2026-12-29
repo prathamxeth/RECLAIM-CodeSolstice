@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTokens, isSameOrigin } from "@/lib/bffAuth";
+import { BACKEND_URL, getTokens, isSameOrigin } from "@/lib/bffAuth";
 
 const AI_SERVICE_URL =
   process.env.AI_SERVICE_URL || "https://reclaim-codesolstice-bx5l.onrender.com";
@@ -12,6 +12,13 @@ export async function POST(req: NextRequest) {
 
   const { accessToken } = await getTokens();
   if (!accessToken) {
+    return NextResponse.json({ detail: "Unauthorized" }, { status: 401 });
+  }
+
+  const authCheck = await fetch(`${BACKEND_URL}/api/v1/users/me`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!authCheck.ok) {
     return NextResponse.json({ detail: "Unauthorized" }, { status: 401 });
   }
 
