@@ -79,3 +79,8 @@
 - Expanded `knowledge/raw/lost_phone_india.json` with Google Account Recovery and Apple Support guidance.
 - Added `infer_scenario()` and scenario-boosted retrieval in `backend/app/ai/retrieval/hybrid.py` and wired into `POST /follow-up`.
 - Added 30-case RAG evaluation suite (`backend/tests/test_rag_eval.py`); all 24 backend `pytest` tests passed.
+
+## Phase 11E — AI Reliability & Production Hardening (2026-12-29)
+- Created isolated branch `feature/ai-reliability` from `origin/feature/ai-rag` (preserving `design/reclaim-motion-v2` commits `982c844`, `d91aff1`, `047796a`).
+- Hardened `backend/app/ai/providers/gemini.py` with `_post_gemini_with_retry`: max 2 retries, exponential backoff + jitter, `Retry-After` support, `GEMINI_DEADLINE_SECONDS=38.0` (< 45s downstream timeout), non-retryable `400/401/403/404/422` fast-fail, `GeminiProviderError` failure categorization, and privacy-safe structured logging (`request_id`, `model`, `status`, `retry_count`, `category`, `latency_ms`).
+- Added `backend/tests/test_ai_reliability.py` (5 tests) and verified full backend suite: `backend/.venv/bin/pytest -v` -> **29 passed, 1 warning in 4.53s** (including `test_rag_30_case_evaluation_suite`).
