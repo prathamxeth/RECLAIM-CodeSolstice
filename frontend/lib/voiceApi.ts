@@ -15,7 +15,7 @@ export async function transcribeAudio(
   const formData = new FormData();
   formData.append("audio", audioBlob, "recording.webm");
   formData.append("language_code", languageCode);
-  formData.append("transcription_mode", "bilingual");
+  formData.append("transcription_mode", "codemix");
 
   const res = await fetch("/api/voice/transcribe", {
     method: "POST",
