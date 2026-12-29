@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 SituationStatus = Literal["active", "resolved", "archived"]
 ActionStatus = Literal["pending", "in_progress", "completed", "blocked", "skipped"]
@@ -144,6 +144,32 @@ class PersistPlanActionInput(BaseModel):
     position: int | None = Field(default=None, ge=0)
     sources: list[SourceReference] = Field(default_factory=list)
 
+    @field_validator("title", mode="before")
+    @classmethod
+    def _truncate_action_title(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip()[:200]
+        return value
+
+    @field_validator("description", mode="before")
+    @classmethod
+    def _default_description(cls, value: Any) -> str:
+        if value is None:
+            return ""
+        return str(value).strip()[:2000]
+
+    @field_validator("priority", mode="before")
+    @classmethod
+    def _default_priority(cls, value: Any) -> str:
+        if value is None or not str(value).strip():
+            return "medium"
+        return str(value).strip()[:32]
+
+    @field_validator("sources", mode="before")
+    @classmethod
+    def _default_action_sources(cls, value: Any) -> Any:
+        return [] if value is None else value
+
 
 class PersistPlanRequest(BaseModel):
     """Single-transaction persistence payload for a streamed or pre-generated AI plan."""
@@ -151,7 +177,11 @@ class PersistPlanRequest(BaseModel):
     situation_id: uuid.UUID | None = None
     idempotency_key: str | None = Field(default=None, min_length=1, max_length=128)
     title: str | None = Field(default=None, max_length=200)
-    description: str = Field(min_length=3, max_length=5000)
+    description: str = Field(
+        min_length=3,
+        max_length=5000,
+        validation_alias=AliasChoices("description", "situation"),
+    )
     category: str = Field(default="general", min_length=1, max_length=64)
     urgency: str = Field(default="medium", min_length=1, max_length=32)
     plan_title: str | None = Field(default=None, max_length=200)
@@ -160,6 +190,48 @@ class PersistPlanRequest(BaseModel):
     sources: list[SourceReference] = Field(default_factory=list)
     actions: list[PersistPlanActionInput] = Field(min_length=1)
     context: SituationContextUpsert | None = None
+
+    @field_validator("idempotency_key", mode="before")
+    @classmethod
+    def _blank_idempotency_to_none(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        stripped = str(value).strip()
+        return stripped[:128] if stripped else None
+
+    @field_validator("title", "plan_title", mode="before")
+    @classmethod
+    def _truncate_optional_title(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        stripped = str(value).strip()
+        return stripped[:200] if stripped else None
+
+    @field_validator("category", mode="before")
+    @classmethod
+    def _default_category(cls, value: Any) -> str:
+        if value is None or not str(value).strip():
+            return "general"
+        return str(value).strip()[:64]
+
+    @field_validator("urgency", mode="before")
+    @classmethod
+    def _default_urgency(cls, value: Any) -> str:
+        if value is None or not str(value).strip():
+            return "medium"
+        return str(value).strip()[:32]
+
+    @field_validator("summary", mode="before")
+    @classmethod
+    def _default_summary(cls, value: Any) -> str:
+        if value is None:
+            return ""
+        return str(value).strip()[:4000]
+
+    @field_validator("sources", mode="before")
+    @classmethod
+    def _default_plan_sources(cls, value: Any) -> Any:
+        return [] if value is None else value
 
 
 class FollowUpRequest(BaseModel):

@@ -59,3 +59,20 @@
 ## Spark Emotional Companion Integration (2026-12-29)
 - Implemented controllable SVG + Motion Spark companion (`SparkAvatar`, `SparkFace`, `SparkBody`, `SparkAntenna`, `SparkMoodPicker`, `SparkCheckIn`, `SparkReflection`) with 12 moods and 8 operational activities, `prefers-reduced-motion` support, and deterministic context-aware acknowledgments (`lib/sparkMotion.ts`, `lib/emotionalSupport.ts`).
 - Integrated Spark into `/`, `/intake`, `/analysis`, `/recovery` (including one-step-at-a-time view for `anxious`/`overwhelmed`), and `/dashboard`.
+
+## Phase 09C Audit & Atomic `persist-plan` Endpoint (`feature/backend`, 2026-12-29)
+- **AI Assistant Used:** Antigravity assisted Sumit with auditing `origin/feature/ai-rag` (`23e7f33`) and implementing `POST /api/v1/situations/persist-plan` with single-transaction rollback, `idempotency_key` deduplication, and `test_persist_plan.py`.
+- **Verification Performed:**
+  - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `23 passed` (including atomic plan/action citation persistence, idempotent retry deduplication, simulated commit-failure rollback leaving zero orphan rows, cross-user `404` isolation, and `/api/v1/dashboard` verification).
+
+## Phase 10D — Production Recovery Failure Investigation (`feature/backend`, 2026-12-29)
+- **AI Assistant Used:** Antigravity assisted Sumit with auditing live Render `/persist-plan`, `/plan`, `/replan`, `/follow-up`, and `reclaim-codesolstice-bx5l` `/api/v1/ai/analyze` & `/stream`, plus hardening `PersistPlanRequest` against BFF/LLM payload edge cases.
+- **Verification Performed:**
+  - Verified live Render `POST /api/v1/situations/persist-plan` (`201`), idempotency retry (`SAME_ID=True`), and `GET` citation persistence using a temporary synthetic user (`DELETE /api/v1/users/me` -> `204`).
+  - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `24 passed` (including `test_persist_plan_handles_bff_situation_alias_nulls_and_long_titles`).
+
+## Phase 11C — Backend Reliability & Voice API Foundation (`feature/backend`, 2026-12-29)
+- **AI Assistant Used:** Antigravity assisted Sumit with diagnosing Render vs AI/RAG `AI_SERVICE_API_KEY` alignment, designing the `VoiceProvider` protocol (`backend/app/services/voice_service.py`), implementing `POST /api/v1/voice/transcribe` and `POST /api/v1/voice/synthesize` (`backend/app/api/voice.py`, `backend/app/schemas/voice.py`), configuring `VOICE_*` guardrails in `backend/app/core/config.py`, `backend/.env.example`, and `render.yaml`, and writing unit tests (`backend/tests/test_voice.py` and Spark mood check-in coverage in `backend/tests/test_recovery_flow.py`).
+- **Verification Performed:**
+  - Checked live Render `/health` (`200`), `/persist-plan` (`201` + idempotency + citation persistence, synthetic user deleted via `DELETE /api/v1/users/me` -> `204`), `/plan` & `/replan` & `/follow-up` (`503 ai_service_unavailable`), and `reclaim-codesolstice-bx5l` `/api/v1/ai/analyze` (`200`) with all secrets redacted.
+  - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `32 passed` (zero audio bytes or transcript text logged; zero migrations added).

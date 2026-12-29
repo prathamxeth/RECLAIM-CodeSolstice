@@ -31,6 +31,10 @@ from app.schemas.recovery import (
     SituationUpdate,
     SourceReference,
 )
+from app.schemas.voice import (
+    VoiceSynthesizeRequest,
+    VoiceTranscribeResponse,
+)
 
 __all__ = [
     "ActionCreate",
@@ -62,4 +66,6 @@ __all__ = [
     "UserRead",
     "UserRegister",
     "UserUpdate",
+    "VoiceSynthesizeRequest",
+    "VoiceTranscribeResponse",
 ]
