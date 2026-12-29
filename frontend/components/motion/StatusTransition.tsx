@@ -1,6 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useLocale } from "@/components/LocaleProvider";
 import { MOTION_DURATIONS, RECLAIM_EASE } from "@/lib/motion";
 
 export type RagStage =
@@ -27,7 +28,8 @@ interface StatusTransitionProps {
 
 export function StatusTransition({ stage, className = "" }: StatusTransitionProps) {
   const reduced = useReducedMotion();
-  const label = RAG_STAGE_LABELS[stage];
+  const { messages } = useLocale();
+  const label = messages.analysis[stage] ?? RAG_STAGE_LABELS[stage];
 
   return (
     <div aria-live="polite" aria-atomic="true" className={className}>

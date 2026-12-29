@@ -121,3 +121,65 @@ export function clearAllEmotionalState(): void {
     // sessionStorage unavailable
   }
 }
+
+const ANALYSIS_MOOD_REASSURANCE: Record<
+  SparkMood,
+  { en: string; hi: string }
+> = {
+  neutral: {
+    en: "Breaking your situation into manageable actions.",
+    hi: "आपकी स्थिति को आसान कदमों में बांट रहे हैं।",
+  },
+  happy: {
+    en: "Let's turn this into clear, practical next steps.",
+    hi: "चलिए इसे स्पष्ट और व्यावहारिक कदमों में बदलते हैं।",
+  },
+  sad: {
+    en: "It's okay to take a moment.",
+    hi: "थोड़ा ठहरना भी ठीक है।",
+  },
+  anxious: {
+    en: "We can take this one step at a time.",
+    hi: "हम एक बार में एक कदम आगे बढ़ सकते हैं।",
+  },
+  frustrated: {
+    en: "Let's focus on what you can do next.",
+    hi: "चलिए देखते हैं कि अब आप क्या कर सकते हैं।",
+  },
+  overwhelmed: {
+    en: "You don't have to figure everything out at once.",
+    hi: "आपको सब कुछ एक साथ सुलझाने की ज़रूरत नहीं है।",
+  },
+  calm: {
+    en: "Let's find a practical way forward.",
+    hi: "चलिए आगे बढ़ने का सही तरीका खोजते हैं।",
+  },
+  hopeful: {
+    en: "Let's find a practical way forward.",
+    hi: "चलिए आगे बढ़ने का सही तरीका खोजते हैं।",
+  },
+  confused: {
+    en: "Let's make the next step clearer.",
+    hi: "चलिए आपके अगले कदम को समझते हैं।",
+  },
+  relieved: {
+    en: "Let's organize your next steps cleanly.",
+    hi: "चलिए आपके अगले कदमों को व्यवस्थित करते हैं।",
+  },
+  tired: {
+    en: "We'll keep things simple.",
+    hi: "हम इसे आसान रखेंगे।",
+  },
+  unsure: {
+    en: "Let's make the next step clearer.",
+    hi: "चलिए आपके अगले कदम को समझते हैं।",
+  },
+};
+
+export function getAnalysisMoodReassurance(
+  mood: SparkMood | null,
+  locale: "en" | "hi"
+): string {
+  const entry = ANALYSIS_MOOD_REASSURANCE[mood ?? "neutral"] ?? ANALYSIS_MOOD_REASSURANCE.neutral;
+  return locale === "hi" ? entry.hi : entry.en;
+}

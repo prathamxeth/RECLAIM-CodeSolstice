@@ -14,9 +14,9 @@ import { useTheme } from "@/components/ThemeProvider";
 import { useLocale } from "@/components/LocaleProvider";
 import { LanguageSelector } from "@/components/voice/LanguageSelector";
 import { EditorialReveal } from "@/components/motion/EditorialReveal";
-import { loadSavedMood } from "@/lib/emotionalSupport";
+import { getAnalysisMoodReassurance, loadSavedMood } from "@/lib/emotionalSupport";
 import type { SparkActivity, SparkMood } from "@/lib/sparkMotion";
-import { blurToFocus, PETERIK_EASE, softFadeUp } from "@/lib/motion";
+import { PETERIK_EASE, softFadeUp } from "@/lib/motion";
 import {
   DEV_LAPTOP_CRASH_FIXTURE,
   type RecoveryPlanResponse,
@@ -37,7 +37,7 @@ const STAGE_LABELS: Record<PixelMatrixStage, string> = {
 export default function AnalysisPage() {
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
-  const { messages } = useLocale();
+  const { locale, messages } = useLocale();
   const reducedMotion = useReducedMotion();
   const abortRef = useRef<AbortController | null>(null);
 
@@ -64,6 +64,16 @@ export default function AnalysisPage() {
               ? "unavailable"
               : "understanding";
   const [loading, setLoading] = useState(true);
+  const [slowConnection, setSlowConnection] = useState(false);
+
+  useEffect(() => {
+    if (!loading) {
+      const id = requestAnimationFrame(() => setSlowConnection(false));
+      return () => cancelAnimationFrame(id);
+    }
+    const timer = setTimeout(() => setSlowConnection(true), 10000);
+    return () => clearTimeout(timer);
+  }, [loading]);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<RecoveryPlanResponse | null>(null);
 
@@ -227,8 +237,15 @@ export default function AnalysisPage() {
           }}
           className="mt-3 text-base text-[var(--text-secondary)] sm:text-lg"
         >
-          {messages.analysis.supporting}
+          {getAnalysisMoodReassurance(mood, locale)}
         </motion.p>
+        {slowConnection && loading && (
+          <p className="mt-2 text-xs text-[var(--text-secondary)]">
+            {locale === "hi"
+              ? "इसमें सामान्य से थोड़ा ज़्यादा समय लग रहा है।"
+              : "This is taking a little longer than usual."}
+          </p>
+        )}
 
         {/* Animated Pixel-Cross Matrix + Spark + Ambient Particles */}
         <div className="relative my-8 flex flex-col items-center gap-4 sm:my-10">
