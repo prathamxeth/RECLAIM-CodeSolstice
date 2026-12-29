@@ -9,12 +9,14 @@ or logged.
 import asyncio
 from collections import defaultdict, deque
 from dataclasses import dataclass
+import io
 import logging
 from pathlib import Path
 import threading
 import time
 from typing import Protocol
 import uuid
+import wave
 
 from fastapi import HTTPException, UploadFile, status
 
@@ -261,6 +263,57 @@ def validate_audio_duration(duration_seconds: float | None) -> None:
         )
 
 
+def probe_and_validate_audio_duration(
+    *,
+    audio_bytes: bytes,
+    content_type: str,
+    declared_duration: float | None,
+) -> None:
+    """Probe WAV duration server-side and enforce safe bounds for unprobed formats."""
+    settings = get_settings()
+    max_duration = settings.voice_max_duration_seconds
+
+    is_wav = content_type in {"audio/wav", "audio/x-wav"} or (
+        len(audio_bytes) >= 12 and audio_bytes[:4] == b"RIFF" and audio_bytes[8:12] == b"WAVE"
+    )
+    if is_wav:
+        try:
+            with wave.open(io.BytesIO(audio_bytes), "rb") as reader:
+                framerate = reader.getframerate()
+                nframes = reader.getnframes()
+            if framerate > 0:
+                actual_duration = nframes / float(framerate)
+                if actual_duration <= 0 or actual_duration > max_duration:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail={
+                            "code": "invalid_audio_duration",
+                            "message": (
+                                f"Audio duration must be between 0 and {max_duration} seconds."
+                            ),
+                        },
+                    )
+                return
+        except (wave.Error, EOFError):
+            # Minimal or non-standard WAV header; fall through to safe byte-bound policy.
+            pass
+
+    if declared_duration is None:
+        # Explicit safe bound for compressed/unprobed formats (~512 kbps max ceiling).
+        max_unprobed_bytes = max_duration * 64_000
+        if len(audio_bytes) > max_unprobed_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "code": "invalid_audio_duration",
+                    "message": (
+                        f"Unprobed audio upload exceeds safe size bound for "
+                        f"{max_duration}-second limit."
+                    ),
+                },
+            )
+
+
 def validate_audio_metadata(upload: UploadFile) -> str:
     """Validate uploaded audio MIME type and extension."""
     raw_type = (upload.content_type or "").split(";", 1)[0].strip().lower()
@@ -339,6 +392,11 @@ async def transcribe_audio(
     validate_audio_duration(duration_seconds)
     normalized_mime = validate_audio_metadata(upload)
     audio_bytes = await read_audio_upload_in_memory(upload)
+    probe_and_validate_audio_duration(
+        audio_bytes=audio_bytes,
+        content_type=normalized_mime,
+        declared_duration=duration_seconds,
+    )
 
     settings = get_settings()
     logger.info(

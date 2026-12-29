@@ -266,3 +266,123 @@ def test_sarvam_timeout_network_bad_base64_and_cancellation() -> None:
                 timeout_seconds=1.0,
             )
         )
+
+
+def test_stt_probes_wav_duration_server_side_and_enforces_unprobed_bound(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    provider_called = False
+
+    class _SentinelProvider:
+        async def transcribe(self, **kwargs):
+            nonlocal provider_called
+            provider_called = True
+            raise AssertionError("Provider should not be called when duration probe fails")
+
+        async def synthesize(self, **kwargs):
+            raise AssertionError("Unused")
+
+    app.dependency_overrides[get_voice_provider] = lambda: _SentinelProvider()
+    headers = _register_headers(client, "wavprobe@reclaim.app")
+
+    # 31-second WAV at 100 Hz sample rate (small byte size, > 30s duration)
+    wav_31s = _make_wav_bytes(duration_samples=3100, sample_rate=100)
+
+    # Omitted duration_seconds -> probed server-side and rejected
+    omitted_res = client.post(
+        "/api/v1/voice/transcribe",
+        headers=headers,
+        files={"audio": ("long.wav", wav_31s, "audio/wav")},
+    )
+    assert omitted_res.status_code == 400
+    assert omitted_res.json()["detail"]["code"] == "invalid_audio_duration"
+    assert not provider_called
+
+    # Dishonest client metadata (5s) -> still rejected by server-side WAV probe
+    spoofed_res = client.post(
+        "/api/v1/voice/transcribe",
+        headers=headers,
+        files={"audio": ("spoof.wav", wav_31s, "audio/wav")},
+        data={"duration_seconds": "5"},
+    )
+    assert spoofed_res.status_code == 400
+    assert spoofed_res.json()["detail"]["code"] == "invalid_audio_duration"
+    assert not provider_called
+
+    # Unprobed WebM exceeding safe byte bound when duration_seconds omitted
+    monkeypatch.setenv("VOICE_MAX_DURATION_SECONDS", "1")
+    get_settings.cache_clear()
+    oversized_webm = client.post(
+        "/api/v1/voice/transcribe",
+        headers=headers,
+        files={"audio": ("clip.webm", b"\x1a\x45\xdf\xa3" + b"0" * 70_000, "audio/webm")},
+    )
+    assert oversized_webm.status_code == 400
+    assert oversized_webm.json()["detail"]["code"] == "invalid_audio_duration"
+    assert not provider_called
+
+
+def test_http_tts_long_text_segmentation_and_limits(client: TestClient) -> None:
+    wav_segment = _make_wav_bytes(200)
+    b64_wav = base64.b64encode(wav_segment).decode("ascii")
+    calls: list[str] = []
+
+    class _MockTTSTransport(httpx.AsyncBaseTransport):
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            import json as _json
+
+            payload = _json.loads(await request.aread())
+            calls.append(payload["text"])
+            assert len(payload["text"]) <= 2500
+            return httpx.Response(200, json={"audios": [b64_wav]})
+
+    headers = _register_headers(client, "ttsseg@reclaim.app")
+
+    # > 2500 chars across multiple sentences succeeds over HTTP
+    app.dependency_overrides[get_voice_provider] = lambda: SarvamVoiceProvider(
+        api_key="sk_tts_seg",
+        transport=_MockTTSTransport(),
+    )
+    long_text = ("Take one calm breath and check your surroundings. " * 60).strip()
+    assert 2500 < len(long_text) <= 10000
+    ok_res = client.post(
+        "/api/v1/voice/synthesize",
+        headers=headers,
+        json={"text": long_text, "language_code": "en-IN"},
+    )
+    assert ok_res.status_code == 200
+    assert ok_res.headers["content-type"].startswith("audio/wav")
+    assert ok_res.content.startswith(b"RIFF")
+    assert len(calls) == 2
+
+    # > 10000 chars rejected by request schema
+    too_long_res = client.post(
+        "/api/v1/voice/synthesize",
+        headers=headers,
+        json={"text": "A. " * 3500, "language_code": "en-IN"},
+    )
+    assert too_long_res.status_code == 422
+
+    # Oversized single sentence (> 2500 chars without punctuation) -> typed 422 text_too_long
+    single_sentence_res = client.post(
+        "/api/v1/voice/synthesize",
+        headers=headers,
+        json={"text": "a" * 2600, "language_code": "en-IN"},
+    )
+    assert single_sentence_res.status_code == 422
+    assert single_sentence_res.json()["detail"]["code"] == "text_too_long"
+
+    # Multi-segment non-WAV codec -> typed 422 text_too_long
+    app.dependency_overrides[get_voice_provider] = lambda: SarvamVoiceProvider(
+        api_key="sk_tts_seg",
+        tts_codec="mp3",
+        transport=_MockTTSTransport(),
+    )
+    mp3_res = client.post(
+        "/api/v1/voice/synthesize",
+        headers=headers,
+        json={"text": long_text, "language_code": "en-IN"},
+    )
+    assert mp3_res.status_code == 422
+    assert mp3_res.json()["detail"]["code"] == "text_too_long"

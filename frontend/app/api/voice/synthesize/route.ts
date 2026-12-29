@@ -59,13 +59,18 @@ export async function POST(req: NextRequest) {
 
   if (!forwarded.upstream.ok) {
     const errorText = await forwarded.upstream.text();
+    const headers: Record<string, string> = {
+      "Content-Type":
+        forwarded.upstream.headers.get("Content-Type") || "application/json",
+      "X-Request-ID": forwarded.requestId,
+    };
+    const retryAfter = forwarded.upstream.headers.get("Retry-After");
+    if (retryAfter) {
+      headers["Retry-After"] = retryAfter;
+    }
     const res = new NextResponse(errorText, {
       status: forwarded.upstream.status,
-      headers: {
-        "Content-Type":
-          forwarded.upstream.headers.get("Content-Type") || "application/json",
-        "X-Request-ID": forwarded.requestId,
-      },
+      headers,
     });
     return attachRefreshedCookies(res, forwarded.refreshedTokens);
   }
