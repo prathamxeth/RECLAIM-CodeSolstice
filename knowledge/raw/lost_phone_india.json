@@ -18,9 +18,25 @@
   {
     "scenario": "lost-phone",
     "source_title": "Find, lock, or erase a lost Android or iOS device",
-    "publisher": "Google / Apple Support",
+    "publisher": "Google Support",
     "source_url": "https://www.google.com/android/find/",
     "retrieved_at": "2026-12-29",
-    "content": "Use Find My Device (Android) or Find My (iOS) from another trusted device to lock the screen, display a recovery contact number, or remotely erase sensitive data if recovery is unlikely."
+    "content": "Use Find My Device (Android) from another trusted device to lock the screen, display a recovery contact number, or remotely erase sensitive data if recovery is unlikely."
+  },
+  {
+    "scenario": "lost-phone",
+    "source_title": "How to recover your Google Account or Gmail (2FA / Lost Phone)",
+    "publisher": "Google Account Help",
+    "source_url": "https://support.google.com/accounts/answer/7682439",
+    "retrieved_at": "2026-12-29",
+    "content": "If you lost your phone and cannot access your Google account or 2-step verification, sign in from a previously trusted device or familiar Wi-Fi network, use backup codes or a recovery email, or follow Google Account Recovery."
+  },
+  {
+    "scenario": "lost-phone",
+    "source_title": "If your iPhone or iPad is lost or stolen",
+    "publisher": "Apple Support",
+    "source_url": "https://support.apple.com/en-in/104978",
+    "retrieved_at": "2026-12-29",
+    "content": "Sign in to iCloud.com/find to mark your iPhone as Lost, suspend Apple Pay cards, and display a contact number without needing your Apple two-factor device."
   }
 ]

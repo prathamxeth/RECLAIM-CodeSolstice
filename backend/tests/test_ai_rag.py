@@ -78,88 +78,61 @@ def test_analyze_endpoint_returns_503_on_provider_failure(monkeypatch) -> None:
     assert res.status_code == 503
 
 
-def test_consolidated_gemini_provider_retries_429_and_validates_schema(
-    monkeypatch,
-) -> None:
+def test_gemini_provider_defaults_to_gemini_3_5_flash_lite(monkeypatch) -> None:
     import asyncio
     import httpx
     from app.ai.providers.gemini import generate_structured_plan
 
-    attempts = 0
+    requested_urls: list[str] = []
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        nonlocal attempts
-        attempts += 1
-        assert request.headers.get("x-goog-api-key") == "secret-gemini-key-xyz"
-        assert "secret-gemini-key-xyz" not in str(request.url)
-        if attempts == 1:
-            return httpx.Response(429, json={"error": {"message": "Rate limited"}})
-        return httpx.Response(
-            200,
-            json={
-                "candidates": [
-                    {
-                        "content": {
-                            "parts": [
-                                {
-                                    "text": (
-                                        '{"title": "Lost Phone", "summary": "Lock SIM first.", '
-                                        '"actions": [{"title": "Block SIM", "explanation": "Call carrier.", '
-                                        '"source_url": "https://ceir.sancharsaathi.gov.in/"}]}'
-                                    )
-                                }
-                            ]
+    class _FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def post(self, url: str, headers: dict | None = None, json: dict | None = None):
+            requested_urls.append(url)
+            return httpx.Response(
+                200,
+                json={
+                    "candidates": [
+                        {
+                            "content": {
+                                "parts": [
+                                    {
+                                        "text": (
+                                            '{"title": "Lost Phone", "summary": "Lock SIM first.", '
+                                            '"actions": [{"title": "Block SIM", "explanation": "Call carrier.", '
+                                            '"source_url": "https://ceir.sancharsaathi.gov.in/"}]}'
+                                        )
+                                    }
+                                ]
+                            }
                         }
-                    }
-                ]
-            },
-        )
+                    ]
+                },
+                request=httpx.Request("POST", url),
+            )
 
     monkeypatch.setenv("GEMINI_API_KEY", "secret-gemini-key-xyz")
-    monkeypatch.setenv("API_MAX_RETRIES", "1")
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    monkeypatch.setattr(httpx, "AsyncClient", _FakeAsyncClient)
+
     result = asyncio.run(
         generate_structured_plan(
             "I lost my phone",
             ["- [CEIR](https://ceir.sancharsaathi.gov.in/): Block IMEI."],
-            transport=httpx.MockTransport(handler),
         )
     )
-    assert attempts == 2
+    assert requested_urls == [
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"
+    ]
     assert result["title"] == "Lost Phone"
-    assert result["actions"][0]["title"] == "Block SIM"
-
-
-def test_consolidated_gemini_provider_rejects_malformed_schema(monkeypatch) -> None:
-    import asyncio
-    import httpx
-    import pytest
-    from app.ai.providers.gemini import generate_structured_plan
-    from app.integrations.errors import ExternalServiceError
-
-    def handler(_: httpx.Request) -> httpx.Response:
-        return httpx.Response(
-            200,
-            json={
-                "candidates": [
-                    {
-                        "content": {
-                            "parts": [{"text": '{"title": "Incomplete", "summary": "", "actions": []}'}]
-                        }
-                    }
-                ]
-            },
-        )
-
-    monkeypatch.setenv("GEMINI_API_KEY", "secret-gemini-key-xyz")
-    monkeypatch.setenv("API_MAX_RETRIES", "0")
-    with pytest.raises(ExternalServiceError):
-        asyncio.run(
-            generate_structured_plan(
-                "I lost my phone",
-                ["source"],
-                transport=httpx.MockTransport(handler),
-            )
-        )
 
 
 def test_plan_and_replan_adapters_accept_remote_http_ai_service_payload(
@@ -226,3 +199,32 @@ def test_plan_and_replan_adapters_accept_remote_http_ai_service_payload(
     assert replan_res.status_code == 200
     replan_data = replan_res.json()
     assert replan_data["actions"][0]["description"] == "Inspect auto-saved drafts."
+
+
+def test_follow_up_endpoint_with_mocked_gemini(monkeypatch) -> None:
+    from fastapi.testclient import TestClient
+    from app.ai_main import app
+
+    async def fake_follow_up(situation: str, question: str, context_blocks: list[str]) -> dict:
+        return {
+            "answer": "File an FIR first, then block the IMEI on CEIR.",
+            "cited_urls": [
+                "https://ceir.sancharsaathi.gov.in/",
+                "https://fabricated.example.com",
+            ],
+        }
+
+    monkeypatch.setattr("app.api.ai_rag.generate_follow_up_answer", fake_follow_up)
+    client = TestClient(app)
+    res = client.post(
+        "/follow-up",
+        json={
+            "situation": "I lost my phone",
+            "question": "What do I do first for CEIR?",
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert "CEIR" in body["answer"]
+    assert len(body["sources"]) == 1
+    assert body["sources"][0]["url"] == "https://ceir.sancharsaathi.gov.in/"

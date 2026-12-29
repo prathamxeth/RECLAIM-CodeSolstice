@@ -343,12 +343,17 @@ def test_ai_service_sources_persist_and_filter_across_plan_and_replan(
         plan_res = client.post(f"/api/v1/situations/{sit_id}/plan", headers=headers)
         assert plan_res.status_code == 201
         plan_actions = plan_res.json()["actions"]
-        assert plan_actions[0]["sources"] == [trusted_source]
+        assert len(plan_actions[0]["sources"]) == 2
+        assert plan_actions[0]["sources"][0]["title"] == trusted_source["title"]
+        assert plan_actions[0]["sources"][0]["url"] == trusted_source["url"]
+        assert plan_actions[0]["sources"][0]["snippet"] == trusted_source["excerpt"]
+        assert plan_actions[0]["sources"][1]["title"] == "Untrusted JS"
+        assert plan_actions[0]["sources"][1]["url"] is None
         assert plan_actions[1]["sources"] == []
 
         get_plan_res = client.get(f"/api/v1/situations/{sit_id}/plan", headers=headers)
         assert get_plan_res.status_code == 200
-        assert get_plan_res.json()["actions"][0]["sources"] == [trusted_source]
+        assert get_plan_res.json()["actions"][0]["sources"][0]["url"] == trusted_source["url"]
         assert get_plan_res.json()["actions"][1]["sources"] == []
 
         # Complete the first action so replan preserves its sources
@@ -359,7 +364,7 @@ def test_ai_service_sources_persist_and_filter_across_plan_and_replan(
             json={"status": "completed"},
         )
         assert patch_res.status_code == 200
-        assert patch_res.json()["sources"] == [trusted_source]
+        assert patch_res.json()["sources"][0]["url"] == trusted_source["url"]
 
         replan_res = client.post(
             f"/api/v1/situations/{sit_id}/replan",
@@ -372,13 +377,14 @@ def test_ai_service_sources_persist_and_filter_across_plan_and_replan(
             "Freeze compromised account",
             "File RBI ombudsman complaint",
         ]
-        assert replanned_actions[0]["sources"] == [trusted_source]
-        assert replanned_actions[1]["sources"] == [replanned_source]
+        assert replanned_actions[0]["sources"][0]["url"] == trusted_source["url"]
+        assert replanned_actions[1]["sources"][0]["url"] == replanned_source["url"]
+        assert replanned_actions[1]["sources"][0]["snippet"] == replanned_source["excerpt"]
 
         sit_res = client.get(f"/api/v1/situations/{sit_id}", headers=headers)
         assert sit_res.status_code == 200
-        assert sit_res.json()["latest_plan"]["actions"][0]["sources"] == [trusted_source]
-        assert sit_res.json()["latest_plan"]["actions"][1]["sources"] == [replanned_source]
+        assert sit_res.json()["latest_plan"]["actions"][0]["sources"][0]["url"] == trusted_source["url"]
+        assert sit_res.json()["latest_plan"]["actions"][1]["sources"][0]["url"] == replanned_source["url"]
 
         # Manual actions without sources remain backward-compatible with []
         manual_res = client.post(

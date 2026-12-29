@@ -153,3 +153,12 @@
 - Audited `origin/feature/ai-rag` (`23e7f33`, `frontend/app/api/ai/stream/route.ts`) against `feature/backend` models and services.
 - Implemented `POST /api/v1/situations/persist-plan` (`PersistPlanRequest`, `persist_streamed_plan`) to atomically persist `situations`, `situation_context`, `recovery_plans` (`version`, `title`, `summary`, `explanation`, `sources`), and `actions` (`priority`, `position`, `sources`) in a single transaction with `db.rollback()` and `idempotency_key` support (zero new migrations).
 - Added `backend/tests/test_persist_plan.py` and verified `23/23` Pytest tests passing.
+
+## Phase 08 — Citation Normalization & Live Render Health (2026-12-29)
+- Normalized citation objects in `validator.py` to include `id`, `source_id`, `title`, `url`, `excerpt`, and `snippet`.
+- Verified live Render AI/RAG `/health` and `/api/v1/ai/health` (`{"status":"ok","service":"reclaim-ai-rag"}`), plus `23/23` backend `pytest` and frontend `lint`/`tsc`/`build`.
+
+## 2026-12-29 — Phase 08B: Context-Aware RAG Hardening
+- Expanded `knowledge/raw/lost_phone_india.json` with Google Account Recovery and Apple Support guidance.
+- Added `infer_scenario()` and scenario-boosted retrieval in `backend/app/ai/retrieval/hybrid.py` and wired into `POST /follow-up`.
+- Added 30-case RAG evaluation suite (`backend/tests/test_rag_eval.py`); all 24 backend `pytest` tests passed.

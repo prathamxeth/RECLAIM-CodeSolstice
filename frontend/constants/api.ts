@@ -31,6 +31,7 @@ export const API_ENDPOINTS = {
     context: (id: string) => `/situations/${encodeURIComponent(id)}/context`,
     plan: (id: string) => `/situations/${encodeURIComponent(id)}/plan`,
     replan: (id: string) => `/situations/${encodeURIComponent(id)}/replan`,
+    followUp: (id: string) => `/situations/${encodeURIComponent(id)}/follow-up`,
     actions: (id: string) => `/situations/${encodeURIComponent(id)}/actions`,
     checkins: (id: string) => `/situations/${encodeURIComponent(id)}/check-ins`,
   },

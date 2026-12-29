@@ -124,10 +124,16 @@ export interface ActionEventRead {
 }
 
 export interface ActionSourceRead {
+  id?: string;
+  source_id?: string | null;
   title: string;
-  url: string;
-  excerpt?: string;
+  url?: string | null;
+  snippet?: string | null;
+  excerpt?: string | null;
+  publisher?: string | null;
 }
+
+export type SourceReference = ActionSourceRead;
 
 export interface ActionItemRead {
   id: string;
@@ -154,11 +160,23 @@ export interface ReplanSituationRequest {
   additional_notes?: string | null;
 }
 
+export interface FollowUpRequest {
+  question: string;
+}
+
+export interface FollowUpResponse {
+  answer: string;
+  sources: ActionSourceRead[];
+}
+
 export interface RecoveryPlanRead {
   id: string;
   situation_id: string;
   version: number;
+  title?: string | null;
   summary: string;
+  explanation?: string | null;
+  sources?: ActionSourceRead[];
   created_at: string;
   actions: ActionItemRead[];
 }

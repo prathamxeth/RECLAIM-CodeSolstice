@@ -6,7 +6,10 @@ from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from app.ai.guardrails.validator import validate_follow_up_citations
+from app.ai.providers.gemini import generate_follow_up_answer
 from app.ai.rag.pipeline import run_rag_stream
+from app.ai.retrieval.hybrid import infer_scenario, retrieve_relevant_chunks
 
 router = APIRouter(tags=["ai-rag"])
 
@@ -25,6 +28,13 @@ class ReplanAdapterRequest(PlanAdapterRequest):
     completed_actions: list[str | dict[str, Any]] = Field(default_factory=list)
     reason: str | None = None
     new_constraints: str | list[str] | None = None
+
+
+class FollowUpAdapterRequest(BaseModel):
+    situation: str = Field(..., min_length=1, max_length=4000)
+    context: dict[str, Any] | None = None
+    question: str = Field(..., min_length=1, max_length=2000)
+    latest_plan: dict[str, Any] | None = None
 
 
 def _verify_service_key(x_api_key: str | None, authorization: str | None) -> None:
@@ -184,3 +194,32 @@ async def replan_adapter(
         raise HTTPException(status_code=422, detail="Replan context is too short")
     plan = await analyze_once(AnalyzeRequest(situation=combined[:2000]))
     return _normalize_adapter_plan(plan)
+
+
+@router.post("/follow-up")
+async def follow_up_adapter(
+    payload: FollowUpAdapterRequest,
+    x_api_key: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
+) -> dict:
+    _verify_service_key(x_api_key, authorization)
+    scenario_hint = infer_scenario(payload.situation)
+    chunks = retrieve_relevant_chunks(
+        f"{payload.situation} {payload.question}",
+        top_k=3,
+        scenario_hint=scenario_hint,
+    )
+    if not chunks:
+        raise HTTPException(status_code=503, detail="ai_service_unavailable")
+
+    context_blocks = [
+        f"- [{c.source_title}]({c.source_url}) ({c.publisher}): {c.content}"
+        for c in chunks
+    ]
+    try:
+        raw = await generate_follow_up_answer(
+            payload.situation, payload.question, context_blocks
+        )
+        return validate_follow_up_citations(raw, chunks)
+    except Exception:
+        raise HTTPException(status_code=503, detail="ai_service_unavailable")

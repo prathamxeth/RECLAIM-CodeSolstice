@@ -206,12 +206,19 @@ def _normalize_sources(raw_sources: Any) -> list[dict[str, Any]]:
         if not title:
             continue
         entry: dict[str, Any] = {**item, "title": title}
-        if item.get("url") is not None:
-            entry["url"] = str(item["url"]).strip() or None
-        if item.get("snippet") is not None:
-            entry["snippet"] = str(item["snippet"]).strip() or None
-        if item.get("excerpt") is not None and not entry.get("snippet"):
-            entry["snippet"] = str(item["excerpt"]).strip() or None
+        raw_url = item.get("url")
+        if raw_url is not None:
+            cleaned_url = str(raw_url).strip()
+            if cleaned_url.lower().startswith(("https://", "http://")):
+                entry["url"] = cleaned_url
+            else:
+                entry["url"] = None
+        snippet = str(item.get("snippet") or item.get("excerpt") or "").strip() or None
+        excerpt = str(item.get("excerpt") or item.get("snippet") or "").strip() or None
+        if snippet is not None:
+            entry["snippet"] = snippet
+        if excerpt is not None:
+            entry["excerpt"] = excerpt
         if item.get("source_id") is not None:
             entry["source_id"] = str(item["source_id"]).strip() or None
         elif item.get("id") is not None:

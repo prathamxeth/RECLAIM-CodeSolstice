@@ -1,6 +1,6 @@
-import { replanRecovery } from '../services/recovery';
+import { followUpSituation } from '../services/recovery';
 import { createSituation } from '../services/situations';
-import type { RecoveryPlanRead, SituationDetail } from '../types/api';
+import type { ActionSourceRead, RecoveryPlanRead, SituationDetail } from '../types/api';
 
 export type AnalysisStage =
   | "understanding"
@@ -9,9 +9,13 @@ export type AnalysisStage =
   | "ready";
 
 export interface RecoverySource {
+  id?: string;
+  source_id?: string | null;
   title: string;
   url: string;
   excerpt?: string;
+  snippet?: string;
+  publisher?: string | null;
 }
 
 export interface RecoveryActionItem {
@@ -69,6 +73,37 @@ export const DEV_LAPTOP_CRASH_FIXTURE: RecoveryPlanResponse = {
   ],
 };
 
+function isSafeHttpUrl(rawUrl: unknown): rawUrl is string {
+  if (typeof rawUrl !== "string") return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function normalizeRecoverySources(rawSources?: ActionSourceRead[] | null): RecoverySource[] | undefined {
+  if (!Array.isArray(rawSources) || rawSources.length === 0) return undefined;
+  const normalized: RecoverySource[] = [];
+  for (const src of rawSources) {
+    if (!src || typeof src.title !== "string" || !src.title.trim()) continue;
+    if (!isSafeHttpUrl(src.url)) continue;
+    const text = (src.excerpt ?? src.snippet ?? "").trim() || undefined;
+    normalized.push({
+      ...(src.id ? { id: src.id } : {}),
+      ...(src.source_id ? { source_id: src.source_id } : {}),
+      title: src.title.trim(),
+      url: src.url.trim(),
+      ...(text ? { excerpt: text, snippet: text } : {}),
+      ...(src.publisher ? { publisher: src.publisher } : {}),
+    });
+  }
+  return normalized.length ? normalized : undefined;
+}
+
 function mapPlanToActions(plan: RecoveryPlanRead | null): RecoveryActionItem[] {
   if (!plan) return [];
   return plan.actions.map((action) => ({
@@ -77,7 +112,7 @@ function mapPlanToActions(plan: RecoveryPlanRead | null): RecoveryActionItem[] {
     completed: action.status === "completed",
     blocked: action.status === "blocked",
     explanation: action.description || undefined,
-    sources: action.sources?.length ? action.sources : undefined,
+    sources: normalizeRecoverySources(action.sources),
   }));
 }
 
@@ -116,8 +151,9 @@ export async function sendFollowUpQuestion(
   question: string,
   signal?: AbortSignal
 ): Promise<{ answer: string; sources?: RecoverySource[] }> {
-  const plan = await replanRecovery(situationId, { reason: question }, signal);
+  const response = await followUpSituation(situationId, { question }, signal);
   return {
-    answer: plan.summary,
+    answer: response.answer,
+    sources: normalizeRecoverySources(response.sources),
   };
 }

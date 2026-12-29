@@ -151,6 +151,25 @@ test('Workflow B (BFF): Recovery, follow-up replan delegation, optimistic rollba
         actions: [],
       });
     }
+    if (path === `/api/proxy/situations/${SITUATION_ID}/follow-up` && method === 'POST') {
+      const body = JSON.parse(String(init?.body ?? '{}')) as { question?: string };
+      assert.equal(body.question, 'Found another laptop');
+      return jsonResponse({
+        answer: 'Check CEIR first.',
+        sources: [
+          {
+            title: 'CEIR Portal',
+            url: 'https://ceir.sancharsaathi.gov.in/',
+            snippet: 'Block IMEI immediately.',
+          },
+          {
+            title: 'Unsafe source',
+            url: 'javascript:alert(1)',
+            excerpt: 'Should be filtered',
+          },
+        ],
+      });
+    }
     if (path === `/api/proxy/situations/${SITUATION_ID}/replan` && method === 'POST') {
       return jsonResponse({
         id: PLAN_ID,
@@ -253,7 +272,14 @@ test('Workflow B (BFF): Recovery, follow-up replan delegation, optimistic rollba
   assert.equal(plan.version, 1);
 
   const followUp = await sendFollowUpQuestion(SITUATION_ID, 'Found another laptop');
-  assert.equal(followUp.answer, 'Replanned guidance');
+  assert.equal(followUp.answer, 'Check CEIR first.');
+  assert.equal(followUp.sources?.length, 1);
+  assert.equal(followUp.sources?.[0]?.url, 'https://ceir.sancharsaathi.gov.in/');
+  assert.equal(followUp.sources?.[0]?.excerpt, 'Block IMEI immediately.');
+  assert.equal(followUp.sources?.[0]?.snippet, 'Block IMEI immediately.');
+
+  const replanned = await replanRecovery(SITUATION_ID, { reason: 'Found another laptop' });
+  assert.equal(replanned.summary, 'Replanned guidance');
 
   await createAction(SITUATION_ID, { title: 'Check cloud', priority: 'high' });
 

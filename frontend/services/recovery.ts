@@ -3,6 +3,8 @@ import type {
   ActionItemCreateRequest,
   ActionItemRead,
   ActionItemUpdateRequest,
+  FollowUpRequest,
+  FollowUpResponse,
   PlanGenerateRequest,
   RecoveryPlanRead,
   ReplanSituationRequest,
@@ -44,6 +46,21 @@ export function replanRecovery(
 ): Promise<RecoveryPlanRead> {
   return apiRequest<RecoveryPlanRead, ReplanSituationRequest>(
     API_ENDPOINTS.situations.replan(situationId),
+    {
+      method: 'POST',
+      body: payload,
+      signal,
+    }
+  );
+}
+
+export function followUpSituation(
+  situationId: string,
+  payload: FollowUpRequest,
+  signal?: AbortSignal
+): Promise<FollowUpResponse> {
+  return apiRequest<FollowUpResponse, FollowUpRequest>(
+    API_ENDPOINTS.situations.followUp(situationId),
     {
       method: 'POST',
       body: payload,
