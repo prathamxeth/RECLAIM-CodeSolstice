@@ -55,3 +55,8 @@
 - Added `SourceReference`, `FollowUpRequest` (`question` / `reason` alias), `FollowUpResponse`, and `POST /api/v1/situations/{id}/follow-up` dispatching to `POST {AI_SERVICE_URL}/follow-up` with `503` fallback and zero plan/action mutations.
 - Persisted plan-level and action-level RAG `sources` in `situation_service.py` and `ai_service.py`; updated `render.yaml` `startCommand` to `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers`.
 - Verified existing-row migration safety in `reclaim_db` and `17/17` Pytest tests passing.
+
+## 2026-12-29 — Phase 06: Production AI/RAG Backend Integration (`feature/backend` — Sumit)
+- Audited live AI/RAG OpenAPI (`https://reclaim-codesolstice-bx5l.onrender.com/openapi.json`) and aligned `RemoteHTTPAIService` payloads (`situation: str`, `completed_actions: list[str]`, `new_constraints: str | None`, `Authorization: Bearer` + `X-Api-Key`) and response parsing (`title`, `summary`, `explanation`, `actions`, `sources`).
+- Added additive Alembic migration `f1874f62662f` (`down_revision = 517dbfaf4d9f`) adding nullable `recovery_plans.title` and `recovery_plans.explanation`.
+- Added atomic transaction rollback and duplicate-plan protection in `situation_service.py`; verified `20/20` Pytest tests passing.

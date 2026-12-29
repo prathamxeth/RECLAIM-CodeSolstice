@@ -173,7 +173,9 @@ def test_ai_replan_preserves_completed_actions_when_service_connected(
     class _StubAIService:
         def generate_plan(self, situation, context, additional_notes=None):
             return AIPlanOutput(
+                title="Initial AI Plan",
                 summary="Initial AI plan",
+                explanation="Grounded in test steps",
                 actions=[
                     AIPlannedAction(title="Step A", description="Do A", priority="high", position=0),
                     AIPlannedAction(title="Step B", description="Do B", priority="medium", position=1),
@@ -182,6 +184,7 @@ def test_ai_replan_preserves_completed_actions_when_service_connected(
 
         def replan(self, situation, context, current_plan, reason, new_constraints, additional_notes=None):
             return AIPlanOutput(
+                title="Replanned AI Plan",
                 summary=f"Replanned: {reason}",
                 actions=[
                     AIPlannedAction(title="Step C", description="New step", priority="high", position=0),

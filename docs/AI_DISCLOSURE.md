@@ -71,3 +71,9 @@
 - **Verification Performed:**
   - Verified additive migration `d45cbc638d53 -> 517dbfaf4d9f` against `reclaim_db` with existing rows preserved (`sources = []`).
   - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `17 passed` (covering `/follow-up` `503` fallback, non-mutation of plan/version, cross-user `404` isolation, and persistence of plan/action `sources` across `/plan`, `/replan`, and `GET` calls).
+
+## Phase 06 — Production AI/RAG Backend Integration (`feature/backend`, 2026-12-29)
+- **AI Assistant Used:** Antigravity assisted Sumit with auditing `https://reclaim-codesolstice-bx5l.onrender.com/openapi.json`, aligning `RemoteHTTPAIService` request/response mapping (`title`, `summary`, `actions`, `explanation`, `sources`), creating additive migration `f1874f62662f`, adding atomic rollback/duplicate-plan protection, and updating tests.
+- **Verification Performed:**
+  - Verified additive migration `517dbfaf4d9f -> f1874f62662f` in `reclaim_db`.
+  - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `20 passed` (covering live AI contract mapping, timeout/`502`/`503`/invalid-JSON fallback with zero partial DB writes, duplicate-plan protection, auth/refresh rotation, cross-user isolation, and BFF compatibility).
