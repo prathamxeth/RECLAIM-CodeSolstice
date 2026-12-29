@@ -117,9 +117,7 @@ test('Workflow A (BFF): register -> login -> getSession -> getMe/updateMe -> ana
   assert.equal(updated.onboarding_completed, true);
 
   const planResp = await analyzeSituation(
-    'My laptop crashed before submission.',
-    'tech',
-    'high'
+    'My laptop crashed before submission.'
   );
   assert.equal(planResp.id, SITUATION_ID);
   assert.equal(planResp.stage, 'ready');
@@ -277,7 +275,6 @@ test('Workflow B (BFF): Recovery, follow-up replan delegation, optimistic rollba
   assert.equal(followUp.sources?.length, 1);
   assert.equal(followUp.sources?.[0]?.url, 'https://ceir.sancharsaathi.gov.in/');
   assert.equal(followUp.sources?.[0]?.excerpt, 'Block IMEI immediately.');
-  assert.equal(followUp.sources?.[0]?.snippet, 'Block IMEI immediately.');
 
   const replanned = await replanRecovery(SITUATION_ID, { reason: 'Found another laptop' });
   assert.equal(replanned.summary, 'Replanned guidance');

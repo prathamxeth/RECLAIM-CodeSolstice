@@ -6,7 +6,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
 import { useTheme } from "@/components/ThemeProvider";
+import { SparkCheckIn } from "@/components/spark/SparkCheckIn";
+import { loadSavedMood, saveMood } from "@/lib/emotionalSupport";
 import { blurToFocus, PETERIK_EASE, softFadeUp } from "@/lib/motion";
+import type { SparkMood } from "@/lib/sparkMotion";
 
 const EXAMPLE_SITUATIONS = [
   "I lost my phone.",
@@ -27,6 +30,14 @@ export default function IntakePage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submittedNote, setSubmittedNote] = useState<string | null>(null);
+  const [mood, setMood] = useState<SparkMood | null>(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setMood(loadSavedMood());
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -231,6 +242,18 @@ export default function IntakePage() {
             {submittedNote}
           </p>
         )}
+
+        <div className="mt-8 w-full">
+          <SparkCheckIn
+            heading="How are you feeling right now?"
+            supportingText="You don't have to explain everything."
+            selected={mood}
+            onSelect={(next) => {
+              setMood(next);
+              saveMood(next);
+            }}
+          />
+        </div>
       </main>
 
       <footer className="mx-auto w-full max-w-5xl border-t border-[var(--border)] pt-4 text-xs text-[var(--text-secondary)]">

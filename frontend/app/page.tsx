@@ -6,6 +6,7 @@ import Link from "next/link";
 import { motion, useReducedMotion } from "motion/react";
 import { PixelCrossGrid } from "@/components/PixelCrossGrid";
 import { SplashScreen } from "@/components/SplashScreen";
+import { SparkAvatar } from "@/components/spark/SparkAvatar";
 import { useTheme } from "@/components/ThemeProvider";
 
 export default function WelcomePage() {
@@ -67,8 +68,9 @@ export default function WelcomePage() {
           Hello,
         </motion.p>
 
-        <div className="my-7 sm:my-9">
+        <div className="my-7 flex items-center gap-6 sm:my-9">
           <PixelCrossGrid />
+          <SparkAvatar mood="hopeful" activity="supporting" size={68} />
         </div>
 
         <h1 className="font-[family-name:var(--font-serif)] text-4xl leading-[1.08] tracking-tight text-[var(--text)] sm:text-6xl">

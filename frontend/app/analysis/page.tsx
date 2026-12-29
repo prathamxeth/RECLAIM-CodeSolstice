@@ -6,7 +6,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
 import { AnalysisPixelMatrix } from "@/components/AnalysisPixelMatrix";
+import { SparkAvatar } from "@/components/spark/SparkAvatar";
 import { useTheme } from "@/components/ThemeProvider";
+import { loadSavedMood } from "@/lib/emotionalSupport";
+import type { SparkActivity, SparkMood } from "@/lib/sparkMotion";
 import { blurToFocus, PETERIK_EASE, softFadeUp } from "@/lib/motion";
 import {
   DEV_LAPTOP_CRASH_FIXTURE,
@@ -32,6 +35,27 @@ export default function AnalysisPage() {
   const abortRef = useRef<AbortController | null>(null);
 
   const [stage, setStage] = useState<PixelMatrixStage>("understanding");
+  const [mood, setMood] = useState<SparkMood>("neutral");
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setMood(loadSavedMood() ?? "neutral");
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const sparkActivity: SparkActivity =
+    stage === "retrieving"
+      ? "listening"
+      : stage === "grounding"
+        ? "supporting"
+        : stage === "planning"
+          ? "thinking"
+          : stage === "ready"
+            ? "celebrating"
+            : stage === "unavailable"
+              ? "unavailable"
+              : "understanding";
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<RecoveryPlanResponse | null>(null);
@@ -200,9 +224,10 @@ export default function AnalysisPage() {
           Breaking your situation into manageable actions.
         </motion.p>
 
-        {/* Animated Pixel-Cross Matrix */}
-        <div className="my-8 sm:my-10">
+        {/* Animated Pixel-Cross Matrix + Spark */}
+        <div className="my-8 flex items-center gap-6 sm:my-10">
           <AnalysisPixelMatrix stage={stage} isIndeterminate={loading} />
+          <SparkAvatar mood={mood} activity={sparkActivity} size={64} />
         </div>
 
         {/* Segmented Progress Indicator */}

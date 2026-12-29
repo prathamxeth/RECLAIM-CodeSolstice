@@ -8,3 +8,9 @@
 ## Phase 09D — Integration & Deployment Notes (2026-12-29)
 - `integration/reclaim-final` is verified locally; live Render production deployment (`https://reclaim-codesolstice.onrender.com`) and end-to-end browser verification against the newly deployed atomic `persist-plan` endpoint remain pending until deployment.
 - Uncommitted Phase 10A Spark emotional support WIP was stashed on `feature/ai-rag` (`wip: spark-emotional-support`) and excluded from `integration/reclaim-final`.
+
+- **Emotional Check-In Persistence:** Mood selections are currently stored in `sessionStorage` (`reclaim_current_mood`, `reclaim_mood_history`); wiring `POST /api/v1/situations/{id}/check-ins` for authenticated DB persistence is pending full session integration.
+
+## Phase 09E — Remaining Blockers (2026-12-29)
+- Live Render backend (`https://reclaim-codesolstice.onrender.com`) has not yet been deployed with `POST /api/v1/situations/persist-plan` from `integration/reclaim-final`, causing `/api/ai/stream` persistence to fail in live E2E testing.
+- `test_cors_headers_on_health_endpoint` in `backend/tests/test_integrations.py` fails locally when `http://localhost:3000` is not in `CORS_ORIGINS`.

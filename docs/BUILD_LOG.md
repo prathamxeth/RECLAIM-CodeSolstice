@@ -85,3 +85,15 @@
 - Verified single Alembic head `f1874f62662f` (`d45cbc638d53_create_reclaim_8_table_schema.py`, `517dbfaf4d9f_add_persistent_rag_sources.py`, `f1874f62662f_add_plan_title_and_explanation.py`) with `9a1f2c3d4e5b` removed.
 - Replaced sequential persistence in `frontend/app/api/ai/stream/route.ts` with atomic `POST /api/v1/situations/persist-plan` (`PersistPlanRequest`), emitting `ready` only after authoritative persistence succeeds.
 - Verified locally: `backend/.venv/bin/pytest -v` (30 passed, 1 warning), `npm run lint`, `npx tsc --noEmit`, and `npm run build` (0 errors, 16 routes).
+
+## 2026-12-29 — Spark Emotional Support Experience
+- Created `frontend/components/spark/*` and `frontend/lib/{sparkMotion,emotionalSupport}.ts`.
+- Integrated Spark across `/`, `/intake`, `/analysis`, `/recovery`, and `/dashboard`; verified `lint`, `tsc`, `build`, and live browser rendering.
+
+## Phase 09E — Complete Branch Reconciliation, Spark Restoration & Live Verification (2026-12-29)
+- Reconciled Ayush's `origin/feature/api-integration` (`dbc4b62`): `backend/app/integrations/`, `backend/app/api/health.py` (`/health/ready`), `backend/app/main.py` (`X-Request-ID` correlation middleware), `backend/tests/test_integrations.py`, `frontend/services/*`, `frontend/constants/api.ts`, and `frontend/types/api.ts`.
+- Restored Phase 10A Spark emotional support from `stash@{0}` (`wip: spark-emotional-support`) onto `integration/reclaim-final` while retaining the stash.
+- Scoped `reclaim_current_mood` and `reclaim_mood_history` in `frontend/lib/emotionalSupport.ts` by `scopeKey` and added `clearAllEmotionalState()`.
+- Audited `CheckInCreate` / `CheckInRead` (`POST/GET /api/v1/situations/{id}/check-ins`) and confirmed full compatibility with Spark's 12 moods and optional reflections.
+- Local checks: `backend/.venv/bin/pytest -v` -> 44 passed, 1 failed (`test_cors_headers_on_health_endpoint` due to local `.env` CORS origin config); `npm run lint`, `npx tsc --noEmit`, and `npm run build` -> 0 errors (16 routes).
+- Live E2E (`http://localhost:3000` -> Render): Registration (`201`), `/dashboard` (`200`), session restoration, Spark mood selection (`Anxious`), and mobile dark mode (`390x844`, 0 overflow, 0 console/hydration errors) passed. `/analysis` SSE stream reached Render but failed on `"AI generation service is currently unavailable."` / `"Failed to persist recovery plan."` because live Render has not yet been deployed with `integration/reclaim-final` (`persist-plan`).

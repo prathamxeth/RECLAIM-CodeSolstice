@@ -6,7 +6,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
 import { useTheme } from "@/components/ThemeProvider";
+import { SparkReflection } from "@/components/spark/SparkReflection";
+import { loadMoodHistory } from "@/lib/emotionalSupport";
 import { blurToFocus, PETERIK_EASE } from "@/lib/motion";
+import type { SparkMood } from "@/lib/sparkMotion";
 import {
   DEV_LAPTOP_CRASH_FIXTURE,
   type RecoveryPlanResponse,
@@ -22,9 +25,11 @@ export default function DashboardPage() {
   const [filter, setFilter] = useState<"active" | "resolved">("active");
   const [plans, setPlans] = useState<RecoveryPlanResponse[]>([]);
   const [apiNotice, setApiNotice] = useState<string | null>(null);
+  const [moodHistory, setMoodHistory] = useState<SparkMood[]>([]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
+      setMoodHistory(loadMoodHistory());
       const collected: RecoveryPlanResponse[] = [];
       try {
         const raw = sessionStorage.getItem(PLAN_STORAGE_KEY);
@@ -159,6 +164,8 @@ export default function DashboardPage() {
         {apiNotice && (
           <p className="mt-4 text-xs text-[var(--text-secondary)]">{apiNotice}</p>
         )}
+
+        <SparkReflection history={moodHistory} />
 
         {/* Editorial Rows */}
         <div className="mt-6 border-t border-[var(--border)]">

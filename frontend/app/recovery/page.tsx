@@ -5,7 +5,15 @@ import Image from "next/image";
 import Link from "next/link";
 import { motion, useReducedMotion } from "motion/react";
 import { AnalysisPixelMatrix } from "@/components/AnalysisPixelMatrix";
+import { SparkAvatar } from "@/components/spark/SparkAvatar";
+import { SparkCheckIn } from "@/components/spark/SparkCheckIn";
 import { useTheme } from "@/components/ThemeProvider";
+import {
+  getSupportiveAcknowledgment,
+  loadSavedMood,
+  saveMood,
+} from "@/lib/emotionalSupport";
+import type { SparkActivity, SparkMood } from "@/lib/sparkMotion";
 import { blurToFocus, PETERIK_EASE, softFadeUp } from "@/lib/motion";
 import {
   DEV_LAPTOP_CRASH_FIXTURE,
@@ -26,9 +34,12 @@ export default function RecoveryPage() {
   const [followUpLoading, setFollowUpLoading] = useState(false);
   const [followUpError, setFollowUpError] = useState<string | null>(null);
   const [followUpAnswer, setFollowUpAnswer] = useState<string | null>(null);
+  const [mood, setMood] = useState<SparkMood | null>(null);
+  const [viewFullPlan, setViewFullPlan] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => {
+      setMood(loadSavedMood());
       try {
         const raw = sessionStorage.getItem(PLAN_STORAGE_KEY);
         if (raw) {
@@ -113,6 +124,22 @@ export default function RecoveryPage() {
     totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
   const allCompleted = totalCount > 0 && completedCount === totalCount;
 
+  const isDistressed = mood === "anxious" || mood === "overwhelmed";
+  const visibleActions =
+    plan && isDistressed && !viewFullPlan
+      ? plan.actions.filter((a) => !a.completed).slice(0, 1)
+      : plan?.actions ?? [];
+
+  const followUpActivity: SparkActivity = followUpLoading
+    ? "thinking"
+    : followUpError
+      ? "unavailable"
+      : followUpAnswer
+        ? "supporting"
+        : followUp.trim().length > 0
+          ? "listening"
+          : "idle";
+
   return (
     <div className="flex min-h-dvh flex-col justify-between px-6 py-6 sm:px-10 sm:py-8 lg:px-16 lg:py-10">
       {/* Top Bar */}
@@ -182,10 +209,29 @@ export default function RecoveryPage() {
                 <h2 className="text-xl font-semibold text-[var(--text)] sm:text-2xl">
                   {plan.title}
                 </h2>
+                <div className="mt-3 flex items-center gap-3">
+                  <SparkAvatar
+                    mood={mood ?? "neutral"}
+                    activity={allCompleted ? "celebrating" : "supporting"}
+                    size={48}
+                  />
+                  <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+                    {getSupportiveAcknowledgment(mood, plan.title)}
+                  </p>
+                </div>
                 {plan.summary && (
                   <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
                     {plan.summary}
                   </p>
+                )}
+                {isDistressed && !allCompleted && (
+                  <button
+                    type="button"
+                    onClick={() => setViewFullPlan((prev) => !prev)}
+                    className="mt-3 text-xs font-medium text-[var(--primary)] underline underline-offset-4"
+                  >
+                    {viewFullPlan ? "Show one step at a time" : "View full plan"}
+                  </button>
                 )}
 
                 {/* Completion Progress Bar */}
@@ -244,7 +290,7 @@ export default function RecoveryPage() {
 
               {/* Clean Editorial Checklist Rows */}
               <ul className="divide-y divide-[var(--border)]">
-                {plan.actions.map((action) => {
+                {visibleActions.map((action) => {
                   const isExpanded = !!expandedIds[action.id];
                   const hasDetails =
                     Boolean(action.explanation) ||
@@ -338,12 +384,21 @@ export default function RecoveryPage() {
               className="lg:col-span-5"
             >
               <div className="space-y-4 border-t border-[var(--border)] pt-6 lg:border-t-0 lg:pt-0">
-                <h3 className="font-[family-name:var(--font-serif)] text-2xl text-[var(--text)]">
-                  Follow-up <span className="italic">assistance</span>
-                </h3>
-                <p className="text-sm text-[var(--text-secondary)]">
-                  Ask a clarifying question about any step above.
-                </p>
+                <div className="flex items-center gap-3">
+                  <SparkAvatar
+                    mood={mood ?? "neutral"}
+                    activity={followUpActivity}
+                    size={44}
+                  />
+                  <div>
+                    <h3 className="font-[family-name:var(--font-serif)] text-2xl text-[var(--text)]">
+                      Follow-up <span className="italic">assistance</span>
+                    </h3>
+                    <p className="text-sm text-[var(--text-secondary)]">
+                      Ask a clarifying question about any step above.
+                    </p>
+                  </div>
+                </div>
 
                 <div
                   className="rounded-2xl p-[1.5px]"
@@ -415,6 +470,16 @@ export default function RecoveryPage() {
                     {followUpAnswer}
                   </div>
                 )}
+
+                <SparkCheckIn
+                  heading="How are you feeling now?"
+                  supportingText="It's okay if things still feel difficult."
+                  selected={mood}
+                  onSelect={(next) => {
+                    setMood(next);
+                    saveMood(next);
+                  }}
+                />
               </div>
             </motion.aside>
           </div>

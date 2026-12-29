@@ -55,3 +55,7 @@
 ## Phase 06 — RECLAIM RAG Pipeline & SSE Events (2026-12-29)
 - Implemented `backend/app/ai/` (`rag/chunker.py`, `retrieval/hybrid.py`, `providers/gemini.py`, `guardrails/validator.py`, `rag/pipeline.py`) and `backend/app/api/ai_rag.py` (`/api/v1/ai/health`, `/api/v1/ai/analyze`, `/api/v1/ai/analyze/stream`).
 - Updated `frontend/components/AnalysisPixelMatrix.tsx` to the 7×7 pixel-cross patterns from `reclaim-rag-motion.html`.
+
+## Spark Emotional Companion Integration (2026-12-29)
+- Implemented controllable SVG + Motion Spark companion (`SparkAvatar`, `SparkFace`, `SparkBody`, `SparkAntenna`, `SparkMoodPicker`, `SparkCheckIn`, `SparkReflection`) with 12 moods and 8 operational activities, `prefers-reduced-motion` support, and deterministic context-aware acknowledgments (`lib/sparkMotion.ts`, `lib/emotionalSupport.ts`).
+- Integrated Spark into `/`, `/intake`, `/analysis`, `/recovery` (including one-step-at-a-time view for `anxious`/`overwhelmed`), and `/dashboard`.
