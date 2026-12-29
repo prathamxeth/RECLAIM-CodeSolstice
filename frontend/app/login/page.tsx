@@ -5,10 +5,13 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTheme } from "@/components/ThemeProvider";
+import { useLocale } from "@/components/LocaleProvider";
+import { LanguageSelector } from "@/components/voice/LanguageSelector";
 
 export default function LoginPage() {
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
+  const { locale, messages } = useLocale();
 
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
@@ -37,12 +40,19 @@ export default function LoginPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.detail || "Authentication failed");
+        throw new Error(
+          data.detail ||
+            (locale === "hi" ? "प्रमाणीकरण विफल रहा।" : "Authentication failed")
+        );
       }
       router.push("/dashboard");
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Unable to sign in right now."
+        err instanceof Error
+          ? err.message
+          : locale === "hi"
+            ? "अभी साइन इन नहीं हो पा रहा है।"
+            : "Unable to sign in right now."
       );
     } finally {
       setLoading(false);
@@ -52,7 +62,11 @@ export default function LoginPage() {
   return (
     <div className="flex min-h-dvh flex-col justify-between px-6 py-6 sm:px-10 sm:py-8 lg:px-16 lg:py-10">
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4">
-        <Link href="/" aria-label="Back to RECLAIM welcome">
+        <Link
+          href="/"
+          aria-label={messages.common.backToWelcome}
+          className="inline-flex min-h-[44px] items-center"
+        >
           <Image
             src="/reclaim-wordmark.png"
             alt="RECLAIM"
@@ -63,25 +77,29 @@ export default function LoginPage() {
           />
         </Link>
 
-        <button
-          type="button"
-          onClick={toggleTheme}
-          aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-          className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--text)]"
-        >
-          {theme === "dark" ? "Light" : "Dark"}
-        </button>
+        <div className="flex items-center gap-3">
+          <LanguageSelector />
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+            className="min-h-[44px] rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--text)]"
+          >
+            {theme === "dark" ? messages.common.light : messages.common.dark}
+          </button>
+        </div>
       </header>
 
       <main className="mx-auto my-auto w-full max-w-md py-10">
         <h1 className="font-[family-name:var(--font-serif)] text-4xl text-[var(--text)]">
-          {mode === "login" ? "Welcome " : "Create "}
-          <span className="italic">
-            {mode === "login" ? "back." : "account."}
-          </span>
+          {mode === "login"
+            ? messages.login.signInTitle
+            : messages.login.registerTitle}
         </h1>
         <p className="mt-2 text-sm text-[var(--text-secondary)]">
-          Sign in to sync your recovery plans securely.
+          {mode === "login"
+            ? messages.login.signInSubtitle
+            : messages.login.registerSubtitle}
         </p>
 
         <form onSubmit={handleSubmit} className="mt-8 space-y-4">
@@ -90,7 +108,8 @@ export default function LoginPage() {
               type="text"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              placeholder="Full name (optional)"
+              placeholder={messages.login.nameLabel}
+              aria-label={messages.login.nameLabel}
               className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--text)] focus:border-[var(--primary)] focus:outline-none"
             />
           )}
@@ -100,7 +119,8 @@ export default function LoginPage() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="Email address"
+            placeholder={messages.login.emailLabel}
+            aria-label={messages.login.emailLabel}
             className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--text)] focus:border-[var(--primary)] focus:outline-none"
           />
 
@@ -110,7 +130,8 @@ export default function LoginPage() {
             minLength={8}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="Password (min 8 characters)"
+            placeholder={messages.login.passwordLabel}
+            aria-label={messages.login.passwordLabel}
             className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--text)] focus:border-[var(--primary)] focus:outline-none"
           />
 
@@ -123,13 +144,15 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-full bg-[var(--primary)] py-3 text-sm font-medium text-white disabled:opacity-50"
+            className="min-h-[44px] w-full rounded-full bg-[var(--primary)] py-3 text-sm font-medium text-white disabled:opacity-50"
           >
             {loading
-              ? "Please wait..."
+              ? locale === "hi"
+                ? "कृपया प्रतीक्षा करें..."
+                : "Please wait..."
               : mode === "login"
-                ? "Sign in"
-                : "Create account"}
+                ? messages.login.signInButton
+                : messages.login.registerButton}
           </button>
         </form>
 
@@ -139,11 +162,11 @@ export default function LoginPage() {
             setMode(mode === "login" ? "register" : "login");
             setError(null);
           }}
-          className="mt-5 text-xs text-[var(--text-secondary)] underline underline-offset-4"
+          className="mt-5 min-h-[44px] text-xs text-[var(--text-secondary)] underline underline-offset-4"
         >
           {mode === "login"
-            ? "Need an account? Register"
-            : "Already have an account? Sign in"}
+            ? messages.login.switchToRegister
+            : messages.login.switchToLogin}
         </button>
       </main>
 
