@@ -1,5 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { attachRefreshedCookies, forwardVoiceRequest } from "@/lib/bffVoiceProxy";
+import {
+  attachRefreshedCookies,
+  forwardVoiceRequest,
+  VOICE_BFF_TIMEOUT_MS,
+  VOICE_LONG_TTS_BFF_TIMEOUT_MS,
+} from "@/lib/bffVoiceProxy";
+
+const SARVAM_TTS_SINGLE_SEGMENT_MAX_CHARS = 2500;
 
 export async function POST(req: NextRequest) {
   let payload: { text?: unknown; language_code?: unknown };
@@ -38,6 +45,11 @@ export async function POST(req: NextRequest) {
       : {}),
   });
 
+  const timeoutMs =
+    payload.text.trim().length > SARVAM_TTS_SINGLE_SEGMENT_MAX_CHARS
+      ? VOICE_LONG_TTS_BFF_TIMEOUT_MS
+      : VOICE_BFF_TIMEOUT_MS;
+
   const forwarded = await forwardVoiceRequest(
     req,
     "/api/v1/voice/synthesize",
@@ -50,7 +62,8 @@ export async function POST(req: NextRequest) {
       },
       body: bodyText,
       signal,
-    })
+    }),
+    timeoutMs
   );
 
   if (forwarded instanceof NextResponse) {

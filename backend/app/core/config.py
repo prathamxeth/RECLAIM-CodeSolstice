@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     voice_max_upload_bytes: int = 10_485_760
     voice_max_duration_seconds: int = 30
     voice_timeout_seconds: float = 30.0
+    voice_long_tts_timeout_seconds: float = 90.0
     voice_rate_limit_per_minute: int = 20
     sarvam_api_key: str = ""
     sarvam_base_url: str = "https://api.sarvam.ai"
