@@ -11,6 +11,8 @@ from app.schemas.recovery import (
     ActionRead,
     CheckInCreate,
     CheckInRead,
+    FollowUpRequest,
+    FollowUpResponse,
     PlanGenerateRequest,
     RecoveryPlanRead,
     ReplanRequest,
@@ -24,6 +26,7 @@ from app.schemas.recovery import (
 )
 from app.services.ai_service import RecoveryAIService, get_ai_service
 from app.services.situation_service import (
+    ask_follow_up,
     create_check_in,
     create_manual_action,
     create_situation,
@@ -158,6 +161,24 @@ def replan_endpoint(
         user=current_user,
         situation_id=situation_id,
         payload=payload,
+        ai_service=ai_service,
+    )
+
+
+@router.post("/{situation_id}/follow-up", response_model=FollowUpResponse)
+def follow_up_endpoint(
+    situation_id: uuid.UUID,
+    payload: FollowUpRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    ai_service: RecoveryAIService = Depends(get_ai_service),
+) -> FollowUpResponse:
+    """Answer a non-mutating follow-up question via AI/RAG (503 if unconfigured)."""
+    return ask_follow_up(
+        db=db,
+        user=current_user,
+        situation_id=situation_id,
+        question=payload.question,
         ai_service=ai_service,
     )
 
