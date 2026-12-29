@@ -13,6 +13,7 @@ from app.schemas.recovery import (
     CheckInRead,
     FollowUpRequest,
     FollowUpResponse,
+    PersistPlanRequest,
     PlanGenerateRequest,
     RecoveryPlanRead,
     ReplanRequest,
@@ -36,6 +37,7 @@ from app.services.situation_service import (
     get_owned_situation,
     list_check_ins,
     list_situations,
+    persist_streamed_plan,
     replan_with_ai,
     serialize_situation_detail,
     update_situation,
@@ -53,6 +55,20 @@ def create_situation_endpoint(
 ) -> SituationDetail:
     """Create a crisis situation for the authenticated user."""
     return create_situation(db, current_user, payload)
+
+
+@router.post(
+    "/persist-plan",
+    response_model=SituationDetail,
+    status_code=status.HTTP_201_CREATED,
+)
+def persist_plan_endpoint(
+    payload: PersistPlanRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> SituationDetail:
+    """Atomically persist a situation, context, recovery plan, and all actions."""
+    return persist_streamed_plan(db, current_user, payload)
 
 
 @router.get("", response_model=list[SituationSummary])
