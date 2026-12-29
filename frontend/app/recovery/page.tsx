@@ -16,6 +16,10 @@ import { VoicePlayback } from "@/components/voice/VoicePlayback";
 import { ResponseReveal } from "@/components/motion/ResponseReveal";
 import { CompletionSpark } from "@/components/motion/CompletionSpark";
 import {
+  buildNextStepSpeechText,
+  selectNextAction,
+} from "@/lib/recoveryNextStep";
+import {
   getSupportiveAcknowledgment,
   loadSavedMood,
   saveMood,
@@ -263,7 +267,7 @@ export default function RecoveryPage() {
             aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
             className="min-h-[44px] rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]"
           >
-            {theme === "dark" ? "Light" : "Dark"}
+            {theme === "dark" ? messages.common.light : messages.common.dark}
           </button>
         </div>
       </header>
@@ -326,11 +330,27 @@ export default function RecoveryPage() {
                   <button
                     type="button"
                     onClick={() => setViewFullPlan((prev) => !prev)}
-                    className="mt-3 text-xs font-medium text-[var(--primary)] underline underline-offset-4"
+                    className="mt-3 min-h-[44px] text-xs font-medium text-[var(--primary)] underline underline-offset-4"
                   >
-                    {viewFullPlan ? "Show one step at a time" : "View full plan"}
+                    {viewFullPlan
+                      ? messages.recovery.showOneStep
+                      : messages.recovery.viewFullPlan}
                   </button>
                 )}
+                {(() => {
+                  const nextAction = plan ? selectNextAction(plan.actions) : null;
+                  const nextSpeech = buildNextStepSpeechText(nextAction);
+                  if (!nextAction || !nextSpeech) return null;
+                  return (
+                    <div className="mt-4 space-y-1.5 border-t border-[var(--border)] pt-3">
+                      <p className="text-xs font-medium text-[var(--text-secondary)]">
+                        {locale === "hi" ? "आपका अगला कदम" : "Your next step"}:{" "}
+                        <span className="text-[var(--text)]">{nextAction.title}</span>
+                      </p>
+                      <VoicePlayback text={nextSpeech} />
+                    </div>
+                  );
+                })()}
 
                 {/* Completion Progress Bar */}
                 <div className="mt-5 space-y-2">
@@ -367,7 +387,7 @@ export default function RecoveryPage() {
                         onClick={handleMarkResolved}
                         className="rounded-full bg-[var(--success)] px-4 py-2 text-xs font-medium text-white"
                       >
-                        Mark as resolved
+                        {messages.recovery.markResolved}
                       </button>
                     )}
                     <Link
