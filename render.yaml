@@ -35,7 +35,7 @@ services:
       - key: VOICE_MAX_UPLOAD_BYTES
         value: "10485760"
       - key: VOICE_MAX_DURATION_SECONDS
-        value: "120"
+        value: "30"
       - key: VOICE_TIMEOUT_SECONDS
         value: "30.0"
       - key: VOICE_RATE_LIMIT_PER_MINUTE

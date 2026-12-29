@@ -104,7 +104,7 @@ async def voice_provider_request_error_handler(
     exc: VoiceProviderRequestError,
 ) -> JSONResponse:
     """Return typed, sanitized error responses for upstream voice provider failures."""
-    request_id = getattr(request.state, "request_id", None) or sanitize_request_id(
+    request_id = getattr(request.state, "request_id", None) or _resolve_request_id(
         request.headers.get("X-Request-ID")
     )
     headers = {"X-Request-ID": request_id}
