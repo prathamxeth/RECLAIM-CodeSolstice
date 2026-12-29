@@ -22,9 +22,16 @@ class Settings(BaseSettings):
     ai_service_api_key: str = ""
     ai_service_timeout_seconds: float = 45.0
     voice_max_upload_bytes: int = 10_485_760
-    voice_max_duration_seconds: int = 120
+    voice_max_duration_seconds: int = 30
     voice_timeout_seconds: float = 30.0
     voice_rate_limit_per_minute: int = 20
+    sarvam_api_key: str = ""
+    sarvam_base_url: str = "https://api.sarvam.ai"
+    sarvam_stt_model: str = "saaras:v4"
+    sarvam_tts_model: str = "bulbul:v4-flash"
+    sarvam_tts_speaker: str = "shubh_enhi_ads"
+    sarvam_tts_codec: str = "wav"
+    sarvam_tts_sample_rate: int = 22050
 
     model_config = SettingsConfigDict(
         env_file=".env",

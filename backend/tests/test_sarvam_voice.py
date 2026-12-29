@@ -1,0 +1,268 @@
+import asyncio
+import base64
+import io
+import logging
+import wave
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from app.core.config import get_settings
+from app.main import app
+from app.services.sarvam_voice import SarvamVoiceProvider, VoiceProviderRequestError
+from app.services.voice_service import get_voice_provider, reset_voice_rate_limiter
+
+
+def _make_wav_bytes(duration_samples: int = 800, sample_rate: int = 16000) -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(b"\x01\x00" * duration_samples)
+    return buf.getvalue()
+
+
+@pytest.fixture(autouse=True)
+def _isolated_voice_env(monkeypatch: pytest.MonkeyPatch):
+    get_settings.cache_clear()
+    reset_voice_rate_limiter()
+    yield
+    app.dependency_overrides.pop(get_voice_provider, None)
+    reset_voice_rate_limiter()
+    get_settings.cache_clear()
+
+
+def _register_headers(client: TestClient, email: str) -> dict[str, str]:
+    res = client.post(
+        "/api/v1/auth/register",
+        json={"name": "Voice Tester", "email": email, "password": "password123"},
+    )
+    assert res.status_code == 201
+    return {"Authorization": f"Bearer {res.json()['access_token']}"}
+
+
+def test_get_voice_provider_selects_sarvam_when_api_key_configured(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SARVAM_API_KEY", "sk_test_sarvam_secret_value")
+    get_settings.cache_clear()
+    provider = get_voice_provider()
+    assert isinstance(provider, SarvamVoiceProvider)
+
+
+def test_sarvam_stt_modes_languages_and_privacy(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    captured_requests: list[tuple[str, dict[str, str], bytes]] = []
+
+    class _MockSTTTransport(httpx.AsyncBaseTransport):
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            body = await request.aread()
+            captured_requests.append((str(request.url), dict(request.headers), body))
+            assert request.headers.get("api-subscription-key") == "sk_sarvam_private_123"
+            assert "authorization" not in {k.lower() for k in request.headers}
+            return httpx.Response(
+                200,
+                json={
+                    "transcript": "Mera phone metro station par kho gaya hai",
+                    "language_code": "hi-IN",
+                },
+            )
+
+    provider = SarvamVoiceProvider(
+        api_key="sk_sarvam_private_123",
+        transport=_MockSTTTransport(),
+    )
+    app.dependency_overrides[get_voice_provider] = lambda: provider
+    headers = _register_headers(client, "sarvam-stt@reclaim.app")
+
+    with caplog.at_level(logging.INFO):
+        res = client.post(
+            "/api/v1/voice/transcribe",
+            headers=headers,
+            files={"audio": ("ios-note.m4a", b"ftypM4A\x00\x00\x00", "audio/mp4")},
+            data={"language_code": "auto", "transcription_mode": "codemix"},
+        )
+
+    assert res.status_code == 200
+    assert res.json() == {
+        "transcript": "Mera phone metro station par kho gaya hai",
+        "detected_language": "hi-IN",
+    }
+    assert len(captured_requests) == 1
+    url, _, raw_body = captured_requests[0]
+    assert url == "https://api.sarvam.ai/speech-to-text"
+    assert b"saaras:v4" in raw_body
+    assert b"codemix" in raw_body
+    assert b"unknown" in raw_body
+    assert b"ios-note.m4a" in raw_body
+    assert "sk_sarvam_private_123" not in caplog.text
+    assert "Mera phone metro station par kho gaya hai" not in caplog.text
+
+
+def test_sarvam_stt_enforces_30_second_default_limit(client: TestClient) -> None:
+    headers = _register_headers(client, "sarvam-30s@reclaim.app")
+    res = client.post(
+        "/api/v1/voice/transcribe",
+        headers=headers,
+        files={"audio": ("long.webm", b"WEBM\x00\x01", "audio/webm")},
+        data={"duration_seconds": "45"},
+    )
+    assert res.status_code == 400
+    assert res.json()["detail"]["code"] == "invalid_audio_duration"
+
+
+def test_sarvam_tts_synthesis_and_sentence_segmentation(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    wav_segment = _make_wav_bytes(400)
+    b64_wav = base64.b64encode(wav_segment).decode("ascii")
+    calls: list[dict] = []
+
+    class _MockTTSTransport(httpx.AsyncBaseTransport):
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            import json as _json
+
+            payload = _json.loads(await request.aread())
+            calls.append(payload)
+            assert request.headers.get("api-subscription-key") == "sk_sarvam_tts_secret"
+            assert payload["model"] == "bulbul:v4-flash"
+            return httpx.Response(200, json={"audios": [b64_wav]})
+
+    provider = SarvamVoiceProvider(
+        api_key="sk_sarvam_tts_secret",
+        transport=_MockTTSTransport(),
+    )
+    app.dependency_overrides[get_voice_provider] = lambda: provider
+    headers = _register_headers(client, "sarvam-tts@reclaim.app")
+
+    res = client.post(
+        "/api/v1/voice/synthesize",
+        headers={**headers, "X-Request-ID": "tts-req-01"},
+        json={"text": "नमस्ते। कृपया गहरी सांस लें।", "language_code": "hi-IN"},
+    )
+    assert res.status_code == 200
+    assert res.headers["content-type"].startswith("audio/wav")
+    assert res.content.startswith(b"RIFF")
+    assert len(calls) == 1
+    assert calls[0]["language_code"] == "hi-IN"
+
+    # Direct provider call > 2500 chars triggers sentence-aware segmentation & WAV concatenation
+    long_text = ("Take one calm breath and check your surroundings. " * 60).strip()
+    assert len(long_text) > 2500
+    segmented = asyncio.run(
+        provider.synthesize(text=long_text, language_code="en-IN", timeout_seconds=10.0)
+    )
+    assert segmented.content_type == "audio/wav"
+    assert segmented.audio_bytes.startswith(b"RIFF")
+    assert len(calls) == 3
+
+
+@pytest.mark.parametrize(
+    ("status_code", "payload", "expected_status", "expected_code"),
+    [
+        (403, {"error": {"code": "invalid_api_key_error", "message": "bad key"}}, 502, "voice_provider_auth_failed"),
+        (402, {"error": {"code": "insufficient_credits", "message": "insufficient credits"}}, 503, "voice_provider_credits_exhausted"),
+        (429, {"error": {"message": "rate limit"}}, 429, "voice_provider_rate_limited"),
+        (415, {"error": {"message": "unsupported audio format"}}, 415, "unsupported_audio_format"),
+        (200, {"transcript": "   ", "language_code": "en-IN"}, 422, "unusable_or_silent_audio"),
+        (200, {"unexpected": "shape"}, 502, "invalid_provider_response"),
+    ],
+)
+def test_sarvam_stt_error_mapping_never_leaks_credentials(
+    client: TestClient,
+    status_code: int,
+    payload: dict,
+    expected_status: int,
+    expected_code: str,
+) -> None:
+    class _ErrorTransport(httpx.AsyncBaseTransport):
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            return httpx.Response(status_code, json=payload)
+
+    provider = SarvamVoiceProvider(
+        api_key="sk_never_leak_this_key",
+        transport=_ErrorTransport(),
+    )
+    app.dependency_overrides[get_voice_provider] = lambda: provider
+    headers = _register_headers(client, f"err-{expected_code}@reclaim.app")
+
+    res = client.post(
+        "/api/v1/voice/transcribe",
+        headers={**headers, "X-Request-ID": "err-req-123"},
+        files={"audio": ("clip.webm", b"WEBM\x00\x01", "audio/webm")},
+    )
+    assert res.status_code == expected_status
+    assert res.headers.get("X-Request-ID") == "err-req-123"
+    body = res.json()
+    assert body["detail"]["code"] == expected_code
+    assert "sk_never_leak_this_key" not in res.text
+
+
+def test_sarvam_timeout_network_bad_base64_and_cancellation() -> None:
+    class _TimeoutTransport(httpx.AsyncBaseTransport):
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            raise httpx.ReadTimeout("timed out", request=request)
+
+    class _NetworkTransport(httpx.AsyncBaseTransport):
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            raise httpx.ConnectError("dns failed", request=request)
+
+    class _BadAudioTransport(httpx.AsyncBaseTransport):
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json={"audios": ["not-valid-base64!!!"]})
+
+    class _CancelTransport(httpx.AsyncBaseTransport):
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            raise asyncio.CancelledError()
+
+    from app.services.voice_service import VoiceProviderTimeoutError
+
+    with pytest.raises(VoiceProviderTimeoutError):
+        asyncio.run(
+            SarvamVoiceProvider(api_key="sk_t", transport=_TimeoutTransport()).transcribe(
+                audio_bytes=b"123",
+                filename="a.wav",
+                content_type="audio/wav",
+                language_code="en-IN",
+                transcription_mode="transcribe",
+                timeout_seconds=1.0,
+            )
+        )
+
+    with pytest.raises(VoiceProviderRequestError) as net_exc:
+        asyncio.run(
+            SarvamVoiceProvider(api_key="sk_t", transport=_NetworkTransport()).synthesize(
+                text="hello",
+                language_code="en-IN",
+                timeout_seconds=1.0,
+            )
+        )
+    assert net_exc.value.status_code == 503
+
+    with pytest.raises(VoiceProviderRequestError) as b64_exc:
+        asyncio.run(
+            SarvamVoiceProvider(api_key="sk_t", transport=_BadAudioTransport()).synthesize(
+                text="hello",
+                language_code="en-IN",
+                timeout_seconds=1.0,
+            )
+        )
+    assert b64_exc.value.code == "invalid_audio_output"
+
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(
+            SarvamVoiceProvider(api_key="sk_t", transport=_CancelTransport()).transcribe(
+                audio_bytes=b"123",
+                filename="a.wav",
+                content_type="audio/wav",
+                language_code="en-IN",
+                transcription_mode="transcribe",
+                timeout_seconds=1.0,
+            )
+        )

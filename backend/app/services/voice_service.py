@@ -31,16 +31,21 @@ ALLOWED_AUDIO_MIME_TYPES: frozenset[str] = frozenset(
         "audio/ogg",
         "audio/mp4",
         "audio/m4a",
+        "audio/x-m4a",
+        "audio/aac",
+        "audio/flac",
         "audio/x-wav",
+        "video/webm",
+        "video/mp4",
     }
 )
 
 ALLOWED_AUDIO_EXTENSIONS: frozenset[str] = frozenset(
-    {".wav", ".mp3", ".mpeg", ".webm", ".ogg", ".mp4", ".m4a"}
+    {".wav", ".mp3", ".mpeg", ".webm", ".ogg", ".mp4", ".m4a", ".aac", ".flac"}
 )
 
 ALLOWED_TRANSCRIPTION_MODES: frozenset[str] = frozenset(
-    {"transcribe", "translate", "codemix", "hinglish", "verbatim"}
+    {"transcribe", "translate", "translit", "codemix", "hinglish", "verbatim"}
 )
 
 ALLOWED_LANGUAGE_CODES: frozenset[str] = frozenset(
@@ -142,7 +147,20 @@ class UnconfiguredVoiceProvider:
 
 
 def get_voice_provider() -> VoiceProvider:
-    """FastAPI dependency returning the configured voice provider adapter."""
+    """FastAPI dependency returning SarvamVoiceProvider when configured, else stub."""
+    settings = get_settings()
+    if settings.sarvam_api_key.strip():
+        from app.services.sarvam_voice import SarvamVoiceProvider
+
+        return SarvamVoiceProvider(
+            api_key=settings.sarvam_api_key,
+            base_url=settings.sarvam_base_url,
+            stt_model=settings.sarvam_stt_model,
+            tts_model=settings.sarvam_tts_model,
+            tts_speaker=settings.sarvam_tts_speaker,
+            tts_codec=settings.sarvam_tts_codec,
+            tts_sample_rate=settings.sarvam_tts_sample_rate,
+        )
     return UnconfiguredVoiceProvider()
 
 
