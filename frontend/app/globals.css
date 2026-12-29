@@ -38,7 +38,7 @@
   body {
     background-color: var(--bg);
     color: var(--text);
-    overflow-x: hidden;
+    overflow-x: clip;
     padding-top: env(safe-area-inset-top);
     padding-bottom: env(safe-area-inset-bottom);
     transition:
@@ -55,5 +55,38 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+@keyframes reclaim-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.reclaim-status-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--text-primary) 0%,
+    var(--accent-cobalt, #2954d1) 45%,
+    var(--accent-gold, #ffc94a) 50%,
+    var(--accent-cobalt, #2954d1) 55%,
+    var(--text-primary) 100%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: reclaim-shimmer 2.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reclaim-status-shimmer {
+    animation: none;
+    background: none;
+    color: var(--text-primary);
   }
 }
