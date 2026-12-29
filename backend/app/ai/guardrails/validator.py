@@ -14,9 +14,12 @@ def validate_citations(
         sources = (
             [
                 {
+                    "id": chunk.id,
+                    "source_id": chunk.id,
                     "title": chunk.source_title,
                     "url": chunk.source_url,
                     "excerpt": chunk.content[:180],
+                    "snippet": chunk.content[:180],
                 }
             ]
             if chunk
@@ -54,8 +57,10 @@ def validate_follow_up_citations(
             sources.append(
                 {
                     "id": chunk.id,
+                    "source_id": chunk.id,
                     "title": chunk.source_title,
                     "url": chunk.source_url,
+                    "excerpt": chunk.content[:180],
                     "snippet": chunk.content[:180],
                 }
             )

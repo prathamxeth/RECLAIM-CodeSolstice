@@ -70,3 +70,7 @@
 ## 2026-12-29 — Standalone AI/RAG Service Entry Point
 - Added `backend/app/ai_main.py` for standalone Render deployment (`uvicorn app.ai_main:app --host 0.0.0.0 --port $PORT`, `healthCheckPath: /health`).
 - Verified full `pytest -v` (20/20 passed) and frontend `lint`, `tsc --noEmit`, and `npm run build`.
+
+## Phase 08 — Citation Normalization & Live Render Health (2026-12-29)
+- Normalized citation objects in `validator.py` to include `id`, `source_id`, `title`, `url`, `excerpt`, and `snippet`.
+- Verified live Render AI/RAG `/health` and `/api/v1/ai/health` (`{"status":"ok","service":"reclaim-ai-rag"}`), plus `23/23` backend `pytest` and frontend `lint`/`tsc`/`build`.
