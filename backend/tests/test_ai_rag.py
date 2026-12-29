@@ -76,3 +76,32 @@ def test_analyze_endpoint_returns_503_on_provider_failure(monkeypatch) -> None:
     client = TestClient(app)
     res = client.post("/plan", json={"situation": "I lost my phone"})
     assert res.status_code == 503
+
+
+def test_follow_up_endpoint_with_mocked_gemini(monkeypatch) -> None:
+    from fastapi.testclient import TestClient
+    from app.ai_main import app
+
+    async def fake_follow_up(situation: str, question: str, context_blocks: list[str]) -> dict:
+        return {
+            "answer": "File an FIR first, then block the IMEI on CEIR.",
+            "cited_urls": [
+                "https://ceir.sancharsaathi.gov.in/",
+                "https://fabricated.example.com",
+            ],
+        }
+
+    monkeypatch.setattr("app.api.ai_rag.generate_follow_up_answer", fake_follow_up)
+    client = TestClient(app)
+    res = client.post(
+        "/follow-up",
+        json={
+            "situation": "I lost my phone",
+            "question": "What do I do first for CEIR?",
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert "CEIR" in body["answer"]
+    assert len(body["sources"]) == 1
+    assert body["sources"][0]["url"] == "https://ceir.sancharsaathi.gov.in/"

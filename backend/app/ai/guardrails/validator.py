@@ -37,3 +37,29 @@ def validate_citations(
         "summary": str(plan.get("summary", "")).strip(),
         "actions": [a for a in validated_actions if a["title"]],
     }
+
+
+def validate_follow_up_citations(
+    raw: dict,
+    retrieved: list[KnowledgeChunk],
+) -> dict:
+    """Validate follow-up citations against retrieved chunks."""
+    allowed = {c.source_url: c for c in retrieved}
+    sources = []
+    seen: set[str] = set()
+    for url in raw.get("cited_urls", []):
+        if isinstance(url, str) and url in allowed and url not in seen:
+            chunk = allowed[url]
+            seen.add(url)
+            sources.append(
+                {
+                    "id": chunk.id,
+                    "title": chunk.source_title,
+                    "url": chunk.source_url,
+                    "snippet": chunk.content[:180],
+                }
+            )
+    return {
+        "answer": str(raw.get("answer", "")).strip(),
+        "sources": sources,
+    }
