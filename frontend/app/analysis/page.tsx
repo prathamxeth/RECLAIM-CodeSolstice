@@ -1,0 +1,256 @@
+"use client";
+
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { motion, useReducedMotion } from "motion/react";
+import { AnalysisPixelMatrix } from "@/components/AnalysisPixelMatrix";
+import { useTheme } from "@/components/ThemeProvider";
+import { blurToFocus, PETERIK_EASE, softFadeUp } from "@/lib/motion";
+import {
+  analyzeSituation,
+  DEV_LAPTOP_CRASH_FIXTURE,
+  type AnalysisStage,
+  type RecoveryPlanResponse,
+} from "@/lib/recoveryApi";
+
+const DRAFT_STORAGE_KEY = "reclaim_intake_draft";
+
+const STAGE_LABELS: Record<AnalysisStage, string> = {
+  understanding: "Understanding your situation",
+  retrieving: "Finding relevant information",
+  organizing: "Organizing recovery steps",
+  ready: "Recovery plan ready",
+};
+
+export default function AnalysisPage() {
+  const router = useRouter();
+  const { theme, toggleTheme } = useTheme();
+  const reducedMotion = useReducedMotion();
+  const abortRef = useRef<AbortController | null>(null);
+
+  const [stage, setStage] = useState<AnalysisStage>("understanding");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<RecoveryPlanResponse | null>(null);
+
+  const runAnalysis = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    setLoading(true);
+    setError(null);
+    setResult(null);
+    setStage("understanding");
+
+    let description = "";
+    try {
+      description = sessionStorage.getItem(DRAFT_STORAGE_KEY) || "";
+    } catch {
+      // sessionStorage unavailable
+    }
+
+    if (!description.trim()) {
+      setLoading(false);
+      setError("No situation description found. Please describe what happened.");
+      return;
+    }
+
+    try {
+      const data = await analyzeSituation(description, controller.signal);
+      setStage("ready");
+      setResult(data);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return;
+      }
+      setError(
+        "Unable to reach the recovery analysis service. Your input is preserved."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void runAnalysis();
+    }, 0);
+    return () => {
+      clearTimeout(timer);
+      abortRef.current?.abort();
+    };
+  }, [runAnalysis]);
+
+  const handleCancel = () => {
+    abortRef.current?.abort();
+    router.push("/intake");
+  };
+
+  const handleUseDevFixture = () => {
+    if (process.env.NODE_ENV !== "development") return;
+    setError(null);
+    setLoading(false);
+    setStage("ready");
+    setResult(DEV_LAPTOP_CRASH_FIXTURE);
+  };
+
+  return (
+    <div className="flex min-h-dvh flex-col justify-between px-6 py-6 sm:px-10 sm:py-8 lg:px-16 lg:py-10">
+      {/* Top Bar */}
+      <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4">
+        <Link href="/" aria-label="Back to RECLAIM welcome">
+          <Image
+            src="/reclaim-wordmark.png"
+            alt="RECLAIM"
+            width={136}
+            height={44}
+            priority
+            className="h-7 w-auto sm:h-8"
+          />
+        </Link>
+
+        <div className="flex items-center gap-4">
+          <div
+            className="flex items-center gap-1.5"
+            aria-label="Onboarding step 3 of 3"
+          >
+            <span className="h-1.5 w-2 rounded-full bg-[var(--primary)]" />
+            <span className="h-1.5 w-2 rounded-full bg-[var(--primary)]" />
+            <span className="h-1.5 w-5 rounded-full bg-[var(--primary)]" />
+          </div>
+
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+            className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]"
+          >
+            {theme === "dark" ? "Light" : "Dark"}
+          </button>
+        </div>
+      </header>
+
+      {/* Main Analysis Content */}
+      <main className="mx-auto my-auto flex w-full max-w-2xl flex-col items-start py-10 sm:py-14">
+        <motion.h1
+          initial={reducedMotion ? false : blurToFocus.initial}
+          animate={blurToFocus.animate}
+          transition={{ duration: 0.45, ease: PETERIK_EASE }}
+          className="font-[family-name:var(--font-serif)] text-4xl leading-[1.08] tracking-tight text-[var(--text)] sm:text-5xl"
+        >
+          Finding your <span className="italic">next step.</span>
+        </motion.h1>
+
+        <motion.p
+          initial={reducedMotion ? false : softFadeUp.initial}
+          animate={softFadeUp.animate}
+          transition={{
+            duration: 0.4,
+            delay: reducedMotion ? 0 : 0.1,
+            ease: PETERIK_EASE,
+          }}
+          className="mt-3 text-base text-[var(--text-secondary)] sm:text-lg"
+        >
+          Breaking your situation into manageable actions.
+        </motion.p>
+
+        {/* Animated Pixel-Cross Matrix */}
+        <div className="my-8 sm:my-10">
+          <AnalysisPixelMatrix stage={stage} isIndeterminate={loading} />
+        </div>
+
+        {/* Segmented Progress Indicator */}
+        <div className="flex w-full max-w-md items-center gap-2" aria-hidden="true">
+          {(["understanding", "retrieving", "organizing", "ready"] as const).map(
+            (s) => {
+              const isCurrent = s === stage;
+              const isReady = stage === "ready";
+              return (
+                <span
+                  key={s}
+                  className={`h-1 flex-1 rounded-full transition-colors duration-300 ${
+                    isReady
+                      ? "bg-[var(--success)]"
+                      : isCurrent
+                        ? "bg-[var(--primary)]"
+                        : "bg-[var(--border)]"
+                  }`}
+                />
+              );
+            }
+          )}
+        </div>
+
+        <p role="status" className="mt-4 text-sm font-medium text-[var(--text)]">
+          {STAGE_LABELS[stage]}
+        </p>
+
+        {/* Functional States */}
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          {loading && (
+            <button
+              type="button"
+              onClick={handleCancel}
+              className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)] sm:text-sm"
+            >
+              Cancel
+            </button>
+          )}
+
+          {error && (
+            <div role="alert" className="flex flex-col items-start gap-3">
+              <p className="text-sm text-[var(--error)]">{error}</p>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => void runAnalysis()}
+                  className="rounded-full bg-[var(--primary)] px-5 py-2 text-xs font-medium text-white sm:text-sm"
+                >
+                  Retry
+                </button>
+                <Link
+                  href="/intake"
+                  className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-xs font-medium text-[var(--text)] sm:text-sm"
+                >
+                  Back to situation intake
+                </Link>
+                {process.env.NODE_ENV === "development" && (
+                  <button
+                    type="button"
+                    onClick={handleUseDevFixture}
+                    className="text-xs text-[var(--accent-gold)] underline underline-offset-4"
+                  >
+                    Use dev-only fixture
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {result && (
+            <div className="flex flex-col items-start gap-3">
+              {result.isDevFixture && (
+                <p className="text-xs font-medium text-[var(--accent-gold)]">
+                  DEV FIXTURE — Not genuine AI output
+                </p>
+              )}
+              <Link
+                href="/intake"
+                className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-xs font-medium text-[var(--text)] sm:text-sm"
+              >
+                Back to situation intake
+              </Link>
+            </div>
+          )}
+        </div>
+      </main>
+
+      <footer className="mx-auto w-full max-w-5xl border-t border-[var(--border)] pt-4 text-xs text-[var(--text-secondary)]">
+        RECLAIM — CodeSolstice NSUT
+      </footer>
+    </div>
+  );
+}

@@ -9,6 +9,7 @@
 - Configured GitHub Actions CI workflow for frontend lint/typecheck/build and backend pytest.
 - Created initial documentation files and environment variable templates.
 
+<<<<<<< HEAD
 ## 2026-12-28 — Phase 01: API Integration Environment & Foundation (`feature/api-integration`)
 - Cloned `RECLAIM-CodeSolstice`, fetched all remote branches, and created `feature/api-integration` from `origin/develop`.
 - Configured Python 3.12 virtual environment (`backend/.venv`), installed backend dependencies, installed frontend dependencies (`npm ci`), and initialized local `.env` / `.env.local` files from `.env.example` templates.
@@ -59,6 +60,8 @@
 - Hardened `validate_production_security()` in `backend/app/core/config.py` to enforce >=32-character non-default `JWT_SECRET_KEY` in production.
 - Added `backend/tests/test_ai_integration.py` and `backend/tests/test_phase3_readiness.py`; verified `14/14` Pytest tests passing and `/openapi.json` (`15` paths).
 
+=======
+>>>>>>> origin/integration/pwa-fullstack
 ## 2026-12-28 — Phase 02: Frontend Foundation & Design System
 - Removed unused Next.js starter SVGs from `frontend/public/`.
 - Established Neo-Retro Editorial design tokens in `frontend/app/globals.css` and `frontend/app/layout.tsx` (`Space Grotesk`, `JetBrains Mono`, `#F5F1E6` cream grid, `#00CFE5` cyan, `#FFDB00` yellow, `#F92685` hot pink, `#111111` near-black).
@@ -73,3 +76,42 @@
 - Built original vector `ReclaimMascot` (`components/onboarding/ReclaimMascot.tsx`) and animated welcome flow (`app/onboarding.tsx`) with measured layout-coordinate transformation.
 - Built native recovery dashboard (`app/home.tsx`), reversible `ChecklistItemRow` (`components/ChecklistItemRow.tsx`), and `expo-secure-store` persistence (`services/recoveryStorage.ts`).
 - Verified `npx tsc --noEmit`, `npm run lint`, `npx expo install --check`, and `npx expo-doctor` (20/20 checks passed).
+
+## 2026-12-29 — Brand Asset Reset
+- Removed obsolete starter PNGs from `frontend/assets/`.
+- Generated 9 production branding assets in `frontend/assets/branding/` (iOS Liquid Glass light/dark/tinted icons, Android adaptive foreground/background/monochrome layers, transparent light/dark mascot variants, and static splash icon).
+- Centralized asset references in `frontend/constants/branding.ts`, configured `frontend/app.json`, and updated `ReclaimMascot.tsx`.
+
+## 2026-12-29 — Phase 00: Strategic Reset to Next.js PWA
+- Preserved native Expo React Native work on `archive/native-expo` (`ae7a3ab`).
+- Rebuilt `frontend/` with Next.js App Router, React, TypeScript (strict), Tailwind CSS, `motion`, ESLint, and Prettier.
+- Configured PWA manifest (`app/manifest.ts`), safe app-shell service worker (`public/sw.js`), offline fallback (`app/offline/page.tsx`), and `NEXT_PUBLIC_API_URL` in `frontend/.env.example`.
+
+## 2026-12-29 — Design Reset: Editorial & Pixel-Cross Welcome Screen
+- Removed mascot assets and generated typographic RECLAIM PWA icons (`icon-192.png`, `icon-512.png`, `apple-touch-icon.png`).
+- Implemented light (`#F6F5F3`) and dark (`#181818`) design tokens, `ThemeProvider`, `PixelCrossGrid`, and the Welcome screen (`app/page.tsx`).
+
+## 2026-12-29 — Brand Identity Update: Cobalt & Gold
+- Exported standalone R-glyph PWA icons and transparent `RECLAIM` wordmark from approved brand assets.
+- Updated `globals.css`, `layout.tsx`, `PixelCrossGrid.tsx`, `page.tsx`, and `sw.js` (`reclaim-shell-v2`) to RECLAIM's Cobalt & Gold identity.
+
+## 2026-12-29 — PETERIK Motion System, Splash & Custom Cursor
+- Centralized PETERIK-adapted motion tokens in `frontend/lib/motion.ts`.
+- Added `SplashScreen.tsx` and `CustomCursor.tsx`, wired into `app/page.tsx` and `app/layout.tsx`.
+- Fixed React hydration error `#418` in `SplashScreen.tsx` and `ThemeProvider.tsx` by deferring `sessionStorage`, `localStorage`, and `matchMedia` reads until after mount.
+- Verified production build in Chrome across Dark (`1440x900`) and Light (`390x844`) modes with zero hydration or application console errors.
+
+## 2026-12-29 — Situation Intake Screen (`/intake`)
+- Implemented `frontend/app/intake/page.tsx` and linked `"Get started →"` from `app/page.tsx`.
+- Updated `public/sw.js` to `reclaim-shell-v3` with network-first navigation caching and automatic cleanup of obsolete `reclaim-shell-*` caches.
+- Verified `backend/app/` currently exposes only `GET /health`; `/api/v1/situations` is pending backend implementation.
+
+## 2026-12-29 — Recovery Workspace (`/recovery`)
+- Implemented `frontend/app/recovery/page.tsx` and extended `frontend/lib/recoveryApi.ts`.
+
+## 2026-12-29 — Dashboard (`/dashboard`) & Recovery Completion
+- Implemented `frontend/app/dashboard/page.tsx` and completion flow in `frontend/app/recovery/page.tsx`.
+
+## 2026-12-29 — Full-Stack BFF Integration (`integration/pwa-fullstack`)
+- Merged `origin/feature/backend` (`e5a2a9e`) into `integration/pwa-fullstack`.
+- Added Next.js BFF auth & proxy routes and `/login` screen; verified `npm run lint`, `npx tsc --noEmit`, `npm run build`, and live Render `/health` + `/openapi.json`.
