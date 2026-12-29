@@ -49,7 +49,7 @@ export default function AnalysisPage() {
       setMood(loadSavedMood() ?? "neutral");
     }, 0);
     return () => clearTimeout(timer);
-  }, []);
+  }, [router]);
 
   const sparkActivity: SparkActivity =
     stage === "retrieving"
@@ -157,7 +157,7 @@ export default function AnalysisPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
