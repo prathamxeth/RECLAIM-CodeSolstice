@@ -65,3 +65,9 @@
 - **Verification Performed:**
   - Verified live Render `https://reclaim-codesolstice.onrender.com/health` (`ok`, `production`) and `/openapi.json` (`0.3.0`, `15` paths).
   - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `17 passed` (including `full_name`/optional registration, minimal situation intake, and `AI_SERVICE_API_KEY` Bearer header dispatch).
+
+## Non-Mutating Follow-Up Endpoint & Persistent RAG Sources (`feature/backend`, 2026-12-29)
+- **AI Assistant Used:** Antigravity assisted Sumit with implementing additive Alembic migration `517dbfaf4d9f` (`recovery_plans.sources`, `actions.sources`), `SourceReference`, `POST /api/v1/situations/{id}/follow-up`, `RemoteHTTPAIService.follow_up()`, and citation persistence across `/plan` and `/replan`.
+- **Verification Performed:**
+  - Verified additive migration `d45cbc638d53 -> 517dbfaf4d9f` against `reclaim_db` with existing rows preserved (`sources = []`).
+  - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `17 passed` (covering `/follow-up` `503` fallback, non-mutation of plan/version, cross-user `404` isolation, and persistence of plan/action `sources` across `/plan`, `/replan`, and `GET` calls).

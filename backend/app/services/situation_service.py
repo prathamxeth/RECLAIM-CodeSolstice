@@ -15,12 +15,14 @@ from app.schemas.recovery import (
     CheckInCreate,
     DashboardResponse,
     DashboardSituationProgress,
+    FollowUpResponse,
     RecoveryPlanRead,
     ReplanRequest,
     SituationContextUpsert,
     SituationCreate,
     SituationDetail,
     SituationUpdate,
+    SourceReference,
 )
 from app.services.ai_service import RecoveryAIService
 
@@ -195,6 +197,7 @@ def generate_ai_plan(
         situation_id=situation.id,
         version=next_version,
         summary=generated.summary.strip(),
+        sources=list(generated.sources),
     )
     db.add(plan)
     db.flush()
@@ -208,6 +211,7 @@ def generate_ai_plan(
                 priority=spec.priority.strip(),
                 status="pending",
                 position=spec.position if spec.position >= 0 else idx,
+                sources=list(spec.sources),
             )
         )
 
@@ -239,6 +243,7 @@ def replan_with_ai(
         situation_id=situation.id,
         version=next_version,
         summary=generated.summary.strip(),
+        sources=list(generated.sources),
     )
     db.add(new_plan)
     db.flush()
@@ -256,6 +261,7 @@ def replan_with_ai(
                         status="completed",
                         position=position_cursor,
                         completed_at=completed.completed_at or utcnow(),
+                        sources=list(completed.sources),
                     )
                 )
                 position_cursor += 1
@@ -269,12 +275,35 @@ def replan_with_ai(
                 priority=spec.priority.strip(),
                 status="pending",
                 position=position_cursor,
+                sources=list(spec.sources),
             )
         )
         position_cursor += 1
 
     db.commit()
     return get_latest_plan(db, user, situation.id)
+
+
+def ask_follow_up(
+    db: Session,
+    user: User,
+    situation_id: uuid.UUID,
+    question: str,
+    ai_service: RecoveryAIService,
+) -> FollowUpResponse:
+    """Answer a follow-up question via AI/RAG without mutating plans or actions."""
+    situation = get_owned_situation(db, user, situation_id)
+    latest_plan = _get_latest_plan_entity(situation)
+    result = ai_service.follow_up(
+        situation=situation,
+        context=situation.context,
+        latest_plan=latest_plan,
+        question=question.strip(),
+    )
+    return FollowUpResponse(
+        answer=result.answer,
+        sources=[SourceReference.model_validate(item) for item in result.sources],
+    )
 
 
 def create_manual_action(
@@ -305,6 +334,7 @@ def create_manual_action(
         priority=payload.priority.strip(),
         status="pending",
         position=payload.position if payload.position is not None else next_pos,
+        sources=[src.model_dump(exclude_none=True) for src in payload.sources],
     )
     db.add(action)
     db.commit()
@@ -369,6 +399,8 @@ def update_action(
 
     if payload.blocked_reason is not None:
         action.blocked_reason = payload.blocked_reason.strip() or None
+    if payload.sources is not None:
+        action.sources = [src.model_dump(exclude_none=True) for src in payload.sources]
 
     db.commit()
     refreshed = _get_owned_action(db, user, action.id)

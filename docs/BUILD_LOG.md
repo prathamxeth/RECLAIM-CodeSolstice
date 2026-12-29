@@ -49,3 +49,9 @@
 - Audited `origin/integration/pwa-fullstack` (`14947fc`) against live Render OpenAPI: updated `UserRegister` (`full_name` alias + optional fallback) and `SituationCreate` (`category="general"`, `urgency="medium"` defaults) to match `frontend/app/login/page.tsx` and `frontend/lib/recoveryApi.ts`.
 - Documented `AI_SERVICE_URL` HTTP contract (`POST /plan`, `POST /replan`, timeout, `503` error schema) and added optional `AI_SERVICE_API_KEY` Bearer auth support in `backend/app/services/ai_service.py`, `backend/app/core/config.py`, `backend/.env.example`, and `render.yaml`.
 - Verified `17/17` Pytest tests passing and live Render `/health` + `/openapi.json` (`15` paths).
+
+## 2026-12-29 — Non-Mutating Follow-Up & Persistent RAG Sources (`feature/backend` — Sumit)
+- Added additive Alembic migration `517dbfaf4d9f` (`down_revision = d45cbc638d53`) adding `sources` columns (`JSONB`/`JSON`, server default `'[]'`) to `recovery_plans` and `actions`.
+- Added `SourceReference`, `FollowUpRequest` (`question` / `reason` alias), `FollowUpResponse`, and `POST /api/v1/situations/{id}/follow-up` dispatching to `POST {AI_SERVICE_URL}/follow-up` with `503` fallback and zero plan/action mutations.
+- Persisted plan-level and action-level RAG `sources` in `situation_service.py` and `ai_service.py`; updated `render.yaml` `startCommand` to `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers`.
+- Verified existing-row migration safety in `reclaim_db` and `17/17` Pytest tests passing.

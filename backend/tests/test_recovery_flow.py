@@ -72,6 +72,14 @@ def test_situations_context_manual_actions_events_checkins_and_dashboard(
     assert replan_503.status_code == 503
     assert replan_503.json()["detail"]["code"] == "ai_service_unavailable"
 
+    followup_503 = client.post(
+        f"/api/v1/situations/{sit_1_id}/follow-up",
+        headers=headers,
+        json={"question": "What should I check first?"},
+    )
+    assert followup_503.status_code == 503
+    assert followup_503.json()["detail"]["code"] == "ai_service_unavailable"
+
     # 4. Manual actions, status transitions, action_events, and reopening
     act_1 = client.post(
         f"/api/v1/situations/{sit_1_id}/actions",
@@ -250,6 +258,7 @@ def test_cross_user_isolation_and_openapi_docs(client: TestClient) -> None:
     assert client.post(f"/api/v1/situations/{sit_id}/check-ins", headers=user_b, json={"mood": "calm"}).status_code == 404
     assert client.patch(f"/api/v1/actions/{action['id']}", headers=user_b, json={"status": "completed"}).status_code == 404
     assert client.delete(f"/api/v1/actions/{action['id']}", headers=user_b).status_code == 404
+    assert client.post(f"/api/v1/situations/{sit_id}/follow-up", headers=user_b, json={"question": "Probe"}).status_code == 404
 
     assert client.get("/docs").status_code == 200
     openapi = client.get("/openapi.json")
@@ -266,6 +275,7 @@ def test_cross_user_isolation_and_openapi_docs(client: TestClient) -> None:
         "/api/v1/situations/{situation_id}/context",
         "/api/v1/situations/{situation_id}/plan",
         "/api/v1/situations/{situation_id}/replan",
+        "/api/v1/situations/{situation_id}/follow-up",
         "/api/v1/situations/{situation_id}/actions",
         "/api/v1/actions/{action_id}",
         "/api/v1/situations/{situation_id}/check-ins",

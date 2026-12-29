@@ -16,6 +16,8 @@ from app.schemas.recovery import (
     CheckInRead,
     DashboardResponse,
     DashboardSituationProgress,
+    FollowUpRequest,
+    FollowUpResponse,
     PlanGenerateRequest,
     RecoveryPlanRead,
     ReplanRequest,
@@ -25,6 +27,7 @@ from app.schemas.recovery import (
     SituationDetail,
     SituationSummary,
     SituationUpdate,
+    SourceReference,
 )
 
 __all__ = [
@@ -37,6 +40,8 @@ __all__ = [
     "CheckInRead",
     "DashboardResponse",
     "DashboardSituationProgress",
+    "FollowUpRequest",
+    "FollowUpResponse",
     "LogoutRequest",
     "PlanGenerateRequest",
     "RecoveryPlanRead",
@@ -48,6 +53,7 @@ __all__ = [
     "SituationDetail",
     "SituationSummary",
     "SituationUpdate",
+    "SourceReference",
     "UserLogin",
     "UserRead",
     "UserRegister",
