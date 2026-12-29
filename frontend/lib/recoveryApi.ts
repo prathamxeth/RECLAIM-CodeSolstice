@@ -89,11 +89,11 @@ export async function sendFollowUpQuestion(
   signal?: AbortSignal
 ): Promise<{ answer: string; sources?: RecoverySource[] }> {
   const response = await fetch(
-    `/api/proxy/situations/${encodeURIComponent(situationId)}/replan`,
+    `/api/proxy/situations/${encodeURIComponent(situationId)}/follow-up`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ reason: question }),
+      body: JSON.stringify({ question }),
       signal,
     }
   );
