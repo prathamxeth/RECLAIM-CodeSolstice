@@ -1,22 +1,150 @@
+import asyncio
 import json
 import logging
 import os
+import random
+import time
+import uuid
 import httpx
 
 logger = logging.getLogger(__name__)
+
+_TRANSIENT_STATUSES = {429, 500, 502, 503, 504}
+_NON_RETRYABLE_STATUSES = {400, 401, 403, 404, 422}
+
+
+class GeminiProviderError(RuntimeError):
+    """Structured Gemini provider error with privacy-safe failure category."""
+
+    def __init__(self, category: str, message: str, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.category = category
+        self.status_code = status_code
+
+
+def _categorize_status(status_code: int) -> str:
+    if status_code == 429:
+        return "rate_limit"
+    if status_code in (502, 503, 504):
+        return "provider_overload"
+    if status_code in (401, 403):
+        return "invalid_credentials"
+    if status_code in (400, 404, 422):
+        return "invalid_payload_or_model"
+    return "upstream_http_error"
+
+
+def _parse_retry_after(raw: str | None) -> float | None:
+    if not raw:
+        return None
+    try:
+        val = float(raw.strip())
+        return max(0.0, val)
+    except ValueError:
+        return None
+
+
+async def _post_gemini_with_retry(
+    url: str,
+    api_key: str,
+    payload: dict,
+    model: str,
+    request_id: str | None = None,
+) -> dict:
+    """Execute Gemini REST call with bounded retries (max 2), jitter, and deadline."""
+    rid = request_id or uuid.uuid4().hex[:12]
+    timeout_s = float(os.getenv("GEMINI_TIMEOUT_SECONDS", "15.0"))
+    deadline_s = float(os.getenv("GEMINI_DEADLINE_SECONDS", "38.0"))
+    max_retries = 2
+    started = time.perf_counter()
+
+    for attempt in range(max_retries + 1):
+        elapsed = time.perf_counter() - started
+        remaining = deadline_s - elapsed
+        if remaining <= 0.5:
+            raise GeminiProviderError("timeout", "Generation deadline exceeded")
+
+        req_timeout = min(timeout_s, remaining)
+        try:
+            async with httpx.AsyncClient(timeout=req_timeout) as client:
+                res = await client.post(
+                    url,
+                    headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+                    json=payload,
+                )
+        except httpx.TimeoutException as exc:
+            category = "timeout"
+            latency_ms = round((time.perf_counter() - started) * 1000, 1)
+            logger.warning(
+                "gemini_call request_id=%s model=%s attempt=%s category=%s latency_ms=%s",
+                rid, model, attempt, category, latency_ms,
+            )
+            if attempt >= max_retries:
+                raise GeminiProviderError(category, "Gemini request timed out") from exc
+            await asyncio.sleep(min(0.5 * (2**attempt) + random.uniform(0.05, 0.25), max(0.1, deadline_s - (time.perf_counter() - started) - 0.5)))
+            continue
+        except httpx.RequestError as exc:
+            category = "network_error"
+            latency_ms = round((time.perf_counter() - started) * 1000, 1)
+            logger.warning(
+                "gemini_call request_id=%s model=%s attempt=%s category=%s latency_ms=%s",
+                rid, model, attempt, category, latency_ms,
+            )
+            if attempt >= max_retries:
+                raise GeminiProviderError(category, "Gemini network error") from exc
+            await asyncio.sleep(min(0.5 * (2**attempt) + random.uniform(0.05, 0.25), max(0.1, deadline_s - (time.perf_counter() - started) - 0.5)))
+            continue
+
+        latency_ms = round((time.perf_counter() - started) * 1000, 1)
+        if res.status_code < 400:
+            logger.info(
+                "gemini_call request_id=%s model=%s status=%s retry_count=%s latency_ms=%s",
+                rid, model, res.status_code, attempt, latency_ms,
+            )
+            data = res.json()
+            candidates = data.get("candidates") or []
+            if not candidates:
+                raise GeminiProviderError("empty_generation", "Gemini returned no candidates")
+            parts = candidates[0].get("content", {}).get("parts") or []
+            if not parts or not parts[0].get("text"):
+                raise GeminiProviderError("empty_generation", "Gemini returned empty text")
+            text = parts[0]["text"].strip()
+            if text.startswith("```"):
+                text = text.strip("`").removeprefix("json").strip()
+            try:
+                return json.loads(text)
+            except json.JSONDecodeError as exc:
+                raise GeminiProviderError("malformed_output", "Gemini returned invalid JSON") from exc
+
+        category = _categorize_status(res.status_code)
+        logger.warning(
+            "gemini_call request_id=%s model=%s status=%s attempt=%s category=%s latency_ms=%s",
+            rid, model, res.status_code, attempt, category, latency_ms,
+        )
+        if res.status_code in _NON_RETRYABLE_STATUSES or res.status_code not in _TRANSIENT_STATUSES or attempt >= max_retries:
+            raise GeminiProviderError(category, f"Gemini API error ({res.status_code})", res.status_code)
+
+        retry_after = _parse_retry_after(res.headers.get("Retry-After"))
+        backoff = retry_after if retry_after is not None else (0.5 * (2**attempt) + random.uniform(0.05, 0.25))
+        budget_left = deadline_s - (time.perf_counter() - started) - 0.5
+        if budget_left <= 0.1:
+            raise GeminiProviderError("timeout", "Generation deadline exceeded before retry", res.status_code)
+        await asyncio.sleep(min(backoff, budget_left))
+
+    raise GeminiProviderError("upstream_http_error", "Gemini request failed")
 
 
 async def generate_structured_plan(
     situation: str,
     context_blocks: list[str],
+    request_id: str | None = None,
 ) -> dict:
     """Call Gemini REST API to organize retrieved guidance into a recovery plan."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
-        raise RuntimeError("GEMINI_API_KEY is not configured")
+        raise GeminiProviderError("invalid_credentials", "GEMINI_API_KEY is not configured")
 
     model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
-    timeout_s = float(os.getenv("GEMINI_TIMEOUT_SECONDS", "25.0"))
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
     prompt = (
@@ -31,36 +159,21 @@ async def generate_structured_plan(
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0.2},
     }
-
-    async with httpx.AsyncClient(timeout=timeout_s) as client:
-        res = await client.post(
-            url,
-            headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
-            json=payload,
-        )
-        if res.status_code >= 400:
-            logger.error("Gemini API error: status=%s model=%s", res.status_code, model)
-        res.raise_for_status()
-        data = res.json()
-
-    text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
-    if text.startswith("```"):
-        text = text.strip("`").removeprefix("json").strip()
-    return json.loads(text)
+    return await _post_gemini_with_retry(url, api_key, payload, model, request_id=request_id)
 
 
 async def generate_follow_up_answer(
     situation: str,
     question: str,
     context_blocks: list[str],
+    request_id: str | None = None,
 ) -> dict:
     """Call Gemini REST API to answer a follow-up question using retrieved sources."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
-        raise RuntimeError("GEMINI_API_KEY is not configured")
+        raise GeminiProviderError("invalid_credentials", "GEMINI_API_KEY is not configured")
 
     model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
-    timeout_s = float(os.getenv("GEMINI_TIMEOUT_SECONDS", "25.0"))
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
     prompt = (
@@ -76,19 +189,4 @@ async def generate_follow_up_answer(
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0.2},
     }
-
-    async with httpx.AsyncClient(timeout=timeout_s) as client:
-        res = await client.post(
-            url,
-            headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
-            json=payload,
-        )
-        if res.status_code >= 400:
-            logger.error("Gemini follow-up error: status=%s model=%s", res.status_code, model)
-        res.raise_for_status()
-        data = res.json()
-
-    text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
-    if text.startswith("```"):
-        text = text.strip("`").removeprefix("json").strip()
-    return json.loads(text)
+    return await _post_gemini_with_retry(url, api_key, payload, model, request_id=request_id)

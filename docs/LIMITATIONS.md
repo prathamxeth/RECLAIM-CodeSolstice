@@ -18,3 +18,6 @@
 ## Phase 11B — Voice & Bilingual Limitations (2026-12-29)
 - `POST /api/voice/transcribe` and `POST /api/voice/synthesize` backend BFF routes are not yet implemented; `VoiceComposer` and `VoicePlayback` display honest unavailable states while preserving text input.
 - Full EN/HI string coverage is complete on `/intake` and `/offline`, and partial on `/`, `/recovery`, `/dashboard`, `/analysis`, and `/login`.
+
+## Phase 11E — Reliability Notes (2026-12-29)
+- Deterministic curated-knowledge fallback when Gemini is unavailable is not yet wired into `pipeline.py`; `GeminiProviderError` currently surfaces `503` / `unavailable` after bounded retries.
