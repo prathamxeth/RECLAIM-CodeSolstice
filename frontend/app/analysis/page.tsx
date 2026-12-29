@@ -16,6 +16,7 @@ import {
 } from "@/lib/recoveryApi";
 
 const DRAFT_STORAGE_KEY = "reclaim_intake_draft";
+const META_STORAGE_KEY = "reclaim_intake_meta";
 
 const STAGE_LABELS: Record<AnalysisStage, string> = {
   understanding: "Understanding your situation",
@@ -46,20 +47,40 @@ export default function AnalysisPage() {
     setStage("understanding");
 
     let description = "";
+    let category = "";
+    let urgency = "";
     try {
       description = sessionStorage.getItem(DRAFT_STORAGE_KEY) || "";
+      const rawMeta = sessionStorage.getItem(META_STORAGE_KEY);
+      if (rawMeta) {
+        const parsed = JSON.parse(rawMeta) as {
+          category?: string;
+          urgency?: string;
+        };
+        category = parsed.category || "";
+        urgency = parsed.urgency || "";
+      }
     } catch {
       // sessionStorage unavailable
     }
 
-    if (!description.trim()) {
+    if (!description.trim() || !category || !urgency) {
       setLoading(false);
-      setError("No situation description found. Please describe what happened.");
+      setError(
+        !description.trim()
+          ? "No situation description found. Please describe what happened."
+          : "Missing category or urgency. Please return to intake and select both."
+      );
       return;
     }
 
     try {
-      const data = await analyzeSituation(description, controller.signal);
+      const data = await analyzeSituation(
+        description,
+        category,
+        urgency,
+        controller.signal
+      );
       setStage("ready");
       setResult(data);
     } catch (err) {

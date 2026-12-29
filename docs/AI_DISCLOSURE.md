@@ -118,4 +118,8 @@
 - Merged `origin/feature/backend` into `integration/pwa-fullstack` while preserving the Next.js PWA frontend.
 - Implemented Next.js server-side BFF auth & API proxy (`app/api/auth/{login,register,logout,me}/route.ts` and `app/api/proxy/[...path]/route.ts`) with `HttpOnly`, `SameSite=Lax` cookies, refresh-token rotation, and same-origin CSRF checks targeting `BACKEND_API_URL=https://reclaim-codesolstice.onrender.com`.
 - Added minimal editorial `/login` screen (`app/login/page.tsx`).
->>>>>>> origin/integration/pwa-fullstack
+
+## PWA Migration & BFF Integration (`feature/api-integration`, 2026-12-29)
+- An AI coding assistant (Antigravity / Gemini Hydrogen (Medium)) assisted Ayush with merging `origin/integration/pwa-fullstack`, adapting `frontend/services/*` and `frontend/lib/recoveryApi.ts` to the Next.js BFF (`/api/proxy/*`, `/api/auth/*`), adding required `category` & `urgency` selectors in `frontend/app/intake/page.tsx` and `frontend/app/analysis/page.tsx`, and updating BFF unit/E2E tests.
+- `GeminiLLMProvider` (`backend/app/integrations/llm_provider.py`) remains disconnected from `backend/app/services/ai_service.py` pending team coordination; `/plan` and `/replan` return `503 ai_service_unavailable` when `AI_SERVICE_URL` is unset.
+- Verified locally via `npm run lint`, `npx tsc --noEmit`, `npm run build` (`15` Next.js routes), `15/15` frontend BFF tests, and `29/29` backend `pytest` tests.

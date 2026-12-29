@@ -115,3 +115,9 @@
 ## 2026-12-29 — Full-Stack BFF Integration (`integration/pwa-fullstack`)
 - Merged `origin/feature/backend` (`e5a2a9e`) into `integration/pwa-fullstack`.
 - Added Next.js BFF auth & proxy routes and `/login` screen; verified `npm run lint`, `npx tsc --noEmit`, `npm run build`, and live Render `/health` + `/openapi.json`.
+
+## 2026-12-29 — PWA Migration & BFF Integration (`feature/api-integration`)
+- Created `backup/expo-stage7-before-pwa-merge` and checkpointed Stage 1–7 (`5609692`), then merged `origin/integration/pwa-fullstack` (`59a4de2`) and removed obsolete Expo `frontend/app/_layout.tsx` and `frontend/services/__tests__/auth.test.ts`.
+- Adapted `frontend/constants/api.ts`, `frontend/services/api.ts`, `frontend/services/auth.ts`, and `frontend/app/api/proxy/[...path]/route.ts` to Next.js BFF HttpOnly cookie auth (`/api/auth/*`) and same-origin proxy (`/api/proxy/*`) with `X-Request-ID` propagation.
+- Delegated `frontend/lib/recoveryApi.ts` to `frontend/services/{situations,recovery}.ts` and added required `category` & `urgency` selectors to `frontend/app/intake/page.tsx` and `frontend/app/analysis/page.tsx`.
+- Verified `npm ci`, `npm run lint`, `npx tsc --noEmit`, `npm run build` (15 routes), `15/15` frontend BFF unit/E2E tests, and `29/29` backend `pytest` tests passing (`GeminiLLMProvider` preserved unattached).

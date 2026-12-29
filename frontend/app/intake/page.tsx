@@ -15,6 +15,21 @@ const EXAMPLE_SITUATIONS = [
 ] as const;
 
 const DRAFT_STORAGE_KEY = "reclaim_intake_draft";
+const META_STORAGE_KEY = "reclaim_intake_meta";
+
+const CATEGORY_OPTIONS = [
+  { id: "tech", label: "Tech / Device" },
+  { id: "academic", label: "Academic" },
+  { id: "work", label: "Work / Career" },
+  { id: "travel", label: "Travel / Transit" },
+  { id: "personal", label: "Personal" },
+] as const;
+
+const URGENCY_OPTIONS = [
+  { id: "high", label: "Urgent (Today)" },
+  { id: "medium", label: "Moderate (This week)" },
+  { id: "low", label: "Low (Flexible)" },
+] as const;
 
 export default function IntakePage() {
   const router = useRouter();
@@ -23,6 +38,8 @@ export default function IntakePage() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const [situation, setSituation] = useState("");
+  const [category, setCategory] = useState<string>("");
+  const [urgency, setUrgency] = useState<string>("");
   const [focused, setFocused] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,12 +50,32 @@ export default function IntakePage() {
       try {
         const saved = sessionStorage.getItem(DRAFT_STORAGE_KEY);
         if (saved) setSituation(saved);
+        const savedMeta = sessionStorage.getItem(META_STORAGE_KEY);
+        if (savedMeta) {
+          const parsed = JSON.parse(savedMeta) as {
+            category?: string;
+            urgency?: string;
+          };
+          if (parsed.category) setCategory(parsed.category);
+          if (parsed.urgency) setUrgency(parsed.urgency);
+        }
       } catch {
         // sessionStorage unavailable
       }
     }, 0);
     return () => clearTimeout(timer);
   }, []);
+
+  const persistMeta = (nextCategory: string, nextUrgency: string) => {
+    try {
+      sessionStorage.setItem(
+        META_STORAGE_KEY,
+        JSON.stringify({ category: nextCategory, urgency: nextUrgency })
+      );
+    } catch {
+      // sessionStorage unavailable
+    }
+  };
 
   const handleSelectExample = (text: string) => {
     setSituation(text);
@@ -58,6 +95,11 @@ export default function IntakePage() {
       setError("Please describe what happened before continuing.");
       return;
     }
+    if (!category || !urgency) {
+      setError("Please select both a category and urgency level before continuing.");
+      return;
+    }
+    persistMeta(category, urgency);
     setSubmitting(true);
     setError(null);
     router.push("/analysis");
@@ -184,6 +226,58 @@ export default function IntakePage() {
                 )}
               </button>
             </div>
+          </div>
+        </motion.div>
+
+        {/* Category & Urgency Selectors */}
+        <motion.div
+          initial={reducedMotion ? false : softFadeUp.initial}
+          animate={softFadeUp.animate}
+          transition={{ duration: 0.45, delay: reducedMotion ? 0 : 0.22, ease: PETERIK_EASE }}
+          className="mt-5 flex w-full flex-col gap-3"
+        >
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Situation category">
+            {CATEGORY_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => {
+                  setCategory(opt.id);
+                  persistMeta(opt.id, urgency);
+                  if (error) setError(null);
+                }}
+                aria-pressed={category === opt.id}
+                className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                  category === opt.id
+                    ? "border-[var(--primary)] bg-[var(--primary)] text-white"
+                    : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)] hover:border-[var(--primary)] hover:text-[var(--text)]"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Urgency level">
+            {URGENCY_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => {
+                  setUrgency(opt.id);
+                  persistMeta(category, opt.id);
+                  if (error) setError(null);
+                }}
+                aria-pressed={urgency === opt.id}
+                className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                  urgency === opt.id
+                    ? "border-[var(--accent-gold)] bg-[var(--surface)] text-[var(--text)]"
+                    : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)] hover:border-[var(--primary)] hover:text-[var(--text)]"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
           </div>
         </motion.div>
 

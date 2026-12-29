@@ -3,7 +3,6 @@ import {
   API_RETRY_BASE_DELAY_MS,
   API_TIMEOUT_MS,
   getApiBaseUrl,
-  getBackendOriginUrl,
 } from '../constants/api';
 import type { ApiErrorCode, ApiErrorPayload } from '../types/api';
 
@@ -40,11 +39,7 @@ export interface ApiRequestOptions<TBody = unknown> {
   headers?: Record<string, string>;
   timeoutMs?: number;
   signal?: AbortSignal;
-  /** Skip attaching Bearer token (e.g. login/register/health). */
-  skipAuth?: boolean;
-  /** Skip automatic 401 refresh attempt. */
-  skipAuthRefresh?: boolean;
-  /** Override base URL (e.g. backend origin for `/health`). */
+  /** Override base URL (pass `''` for same-origin `/api/auth/*` routes). */
   baseUrl?: string;
   /** Optional deduplication key for concurrent GET requests. */
   dedupeKey?: string;
@@ -52,20 +47,17 @@ export interface ApiRequestOptions<TBody = unknown> {
   maxRetries?: number;
 }
 
-type TokenProvider = () => string | null;
-type RefreshHandler = () => Promise<string | null>;
 type SessionExpiredHandler = () => void | Promise<void>;
 
-let getAccessToken: TokenProvider = () => null;
-let refreshAccessToken: RefreshHandler | null = null;
 let onSessionExpired: SessionExpiredHandler | null = null;
 let isDeviceOnline = true;
 
 const inFlightGetRequests = new Map<string, Promise<unknown>>();
-let activeRefreshPromise: Promise<string | null> | null = null;
 
 const REDACTED_KEYS = new Set([
   'authorization',
+  'cookie',
+  'set-cookie',
   'password',
   'access_token',
   'refresh_token',
@@ -74,10 +66,6 @@ const REDACTED_KEYS = new Set([
 ]);
 
 function isDevEnvironment(): boolean {
-  const globalDev = (globalThis as { __DEV__?: boolean }).__DEV__;
-  if (typeof globalDev === 'boolean') {
-    return globalDev;
-  }
   return process.env.NODE_ENV !== 'production';
 }
 
@@ -108,18 +96,14 @@ function devLog(event: string, meta?: Record<string, unknown>): void {
   }
 }
 
-export function configureApiAuthHooks(hooks: {
-  getAccessToken: TokenProvider;
-  refreshAccessToken: RefreshHandler;
+export function configureApiSessionHooks(hooks: {
   onSessionExpired: SessionExpiredHandler;
 }): void {
-  getAccessToken = hooks.getAccessToken;
-  refreshAccessToken = hooks.refreshAccessToken;
   onSessionExpired = hooks.onSessionExpired;
 }
 
 /**
- * Update connectivity state from React Native NetInfo so offline requests fail fast.
+ * Update connectivity state (e.g. from browser `online`/`offline` events) so offline requests fail fast.
  */
 export function setNetworkOnlineState(online: boolean): void {
   isDeviceOnline = online;
@@ -218,21 +202,10 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-function fnv1aHash(input: string): string {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < input.length; i += 1) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return (hash >>> 0).toString(16);
-}
-
 function buildGetDedupeKey(
   url: string,
   options: ApiRequestOptions<unknown>
 ): string {
-  const token = options.skipAuth ? null : getAccessToken();
-  const authScope = token ? `auth:${fnv1aHash(token)}` : 'anon';
   const customHeaders = options.headers
     ? Object.entries(options.headers)
         .filter(([k]) => !REDACTED_KEYS.has(k.toLowerCase()))
@@ -240,23 +213,11 @@ function buildGetDedupeKey(
         .map(([k, v]) => `${k.toLowerCase()}=${v}`)
         .join('&')
     : '';
-  return `${url}::${authScope}${customHeaders ? `::${customHeaders}` : ''}`;
+  return `${url}${customHeaders ? `::${customHeaders}` : ''}`;
 }
 
 export function getInFlightGetRequestCount(): number {
   return inFlightGetRequests.size;
-}
-
-async function runSingleFlightRefresh(): Promise<string | null> {
-  if (!refreshAccessToken) {
-    return null;
-  }
-  if (!activeRefreshPromise) {
-    activeRefreshPromise = refreshAccessToken().finally(() => {
-      activeRefreshPromise = null;
-    });
-  }
-  return activeRefreshPromise;
 }
 
 function composeAbortSignal(
@@ -304,8 +265,7 @@ function generateRequestId(): string {
 async function executeRequest<TResponse, TBody>(
   path: string,
   options: ApiRequestOptions<TBody>,
-  attempt: number,
-  hasRetriedAuth: boolean
+  attempt: number
 ): Promise<TResponse> {
   if (options.signal?.aborted) {
     throw new ApiError('Request was cancelled.', {
@@ -324,7 +284,6 @@ async function executeRequest<TResponse, TBody>(
   const method = options.method ?? 'GET';
   const timeoutMs = options.timeoutMs ?? API_TIMEOUT_MS;
   const url = buildUrl(path, options.baseUrl);
-  const token = options.skipAuth ? null : getAccessToken();
   const requestId =
     options.headers?.['X-Request-ID'] ??
     options.headers?.['x-request-id'] ??
@@ -334,7 +293,6 @@ async function executeRequest<TResponse, TBody>(
     Accept: 'application/json',
     'X-Request-ID': requestId,
     ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...options.headers,
   };
 
@@ -350,24 +308,9 @@ async function executeRequest<TResponse, TBody>(
       method,
       headers,
       signal,
+      credentials: 'same-origin',
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     });
-
-    if (response.status === 401 && !options.skipAuth && !options.skipAuthRefresh && !hasRetriedAuth) {
-      const refreshedToken = await runSingleFlightRefresh();
-      if (refreshedToken) {
-        devLog('auth_refreshed_retrying', { method, url });
-        return executeRequest<TResponse, TBody>(path, options, attempt, true);
-      }
-      if (onSessionExpired) {
-        await onSessionExpired();
-      }
-      throw new ApiError('Your session has expired. Please sign in again.', {
-        code: 'UNAUTHORIZED',
-        status: 401,
-        retryable: false,
-      });
-    }
 
     if (!response.ok) {
       let payload: ApiErrorPayload = {};
@@ -376,6 +319,11 @@ async function executeRequest<TResponse, TBody>(
       } catch {
         // Non-JSON error body; keep empty payload.
       }
+
+      if (response.status === 401 && onSessionExpired) {
+        await onSessionExpired();
+      }
+
       const responseRequestId =
         response.headers.get('X-Request-ID') ??
         (payload.detail &&
@@ -385,8 +333,7 @@ async function executeRequest<TResponse, TBody>(
           : undefined) ??
         requestId;
       const code = mapStatusToErrorCode(response.status);
-      const retryable =
-        response.status === 429 || response.status >= 500;
+      const retryable = response.status === 429 || response.status >= 500;
       const error = new ApiError(extractErrorMessage(payload, response.status), {
         code,
         status: response.status,
@@ -403,7 +350,7 @@ async function executeRequest<TResponse, TBody>(
         const delayMs = API_RETRY_BASE_DELAY_MS * 2 ** attempt;
         devLog('retrying_idempotent_request', { method, url, attempt, delayMs });
         await sleep(delayMs, options.signal);
-        return executeRequest<TResponse, TBody>(path, options, attempt + 1, hasRetriedAuth);
+        return executeRequest<TResponse, TBody>(path, options, attempt + 1);
       }
 
       throw error;
@@ -422,6 +369,7 @@ async function executeRequest<TResponse, TBody>(
         code: 'INVALID_PAYLOAD',
         status: response.status,
         retryable: false,
+        requestId,
       });
     }
   } catch (error) {
@@ -433,19 +381,27 @@ async function executeRequest<TResponse, TBody>(
       throw new ApiError('Request was cancelled.', {
         code: 'CANCELLED',
         retryable: false,
+        requestId,
       });
     }
 
-    const isTimeout = wasTimedOut() || (error instanceof Error && error.name === 'AbortError');
+    const isTimeout =
+      wasTimedOut() || (error instanceof Error && error.name === 'AbortError');
     const maxRetries = isIdempotentMethod(method)
       ? (options.maxRetries ?? API_MAX_IDEMPOTENT_RETRIES)
       : 0;
 
     if (attempt < maxRetries) {
       const delayMs = API_RETRY_BASE_DELAY_MS * 2 ** attempt;
-      devLog('retrying_after_transport_error', { method, url, attempt, isTimeout, delayMs });
+      devLog('retrying_after_transport_error', {
+        method,
+        url,
+        attempt,
+        isTimeout,
+        delayMs,
+      });
       await sleep(delayMs, options.signal);
-      return executeRequest<TResponse, TBody>(path, options, attempt + 1, hasRetriedAuth);
+      return executeRequest<TResponse, TBody>(path, options, attempt + 1);
     }
 
     if (isTimeout) {
@@ -453,6 +409,7 @@ async function executeRequest<TResponse, TBody>(
         code: 'TIMEOUT',
         status: 408,
         retryable: true,
+        requestId,
       });
     }
 
@@ -462,6 +419,7 @@ async function executeRequest<TResponse, TBody>(
         code: 'NETWORK_ERROR',
         retryable: true,
         detail: error instanceof Error ? error.message : String(error),
+        requestId,
       }
     );
   } finally {
@@ -470,8 +428,8 @@ async function executeRequest<TResponse, TBody>(
 }
 
 /**
- * Send a typed API request with timeout, cancellation, auth headers,
- * single-flight 401 refresh, and safe idempotent retries.
+ * Send a typed same-origin BFF API request with timeout, cancellation,
+ * X-Request-ID correlation, and safe idempotent GET retries.
  */
 export async function apiRequest<TResponse, TBody = unknown>(
   path: string,
@@ -479,32 +437,35 @@ export async function apiRequest<TResponse, TBody = unknown>(
 ): Promise<TResponse> {
   const method = options.method ?? 'GET';
   if (method === 'GET' && !options.signal) {
-    const key = options.dedupeKey ?? buildGetDedupeKey(buildUrl(path, options.baseUrl), options);
+    const key =
+      options.dedupeKey ??
+      buildGetDedupeKey(buildUrl(path, options.baseUrl), options);
     const existing = inFlightGetRequests.get(key);
     if (existing) {
       devLog('deduped_get_request', { key });
       return existing as Promise<TResponse>;
     }
-    const promise = executeRequest<TResponse, TBody>(path, options, 0, false).finally(() => {
-      inFlightGetRequests.delete(key);
-    });
+    const promise = executeRequest<TResponse, TBody>(path, options, 0).finally(
+      () => {
+        inFlightGetRequests.delete(key);
+      }
+    );
     inFlightGetRequests.set(key, promise);
     return promise;
   }
 
-  return executeRequest<TResponse, TBody>(path, options, 0, false);
+  return executeRequest<TResponse, TBody>(path, options, 0);
 }
 
 /**
- * Helper for requests targeting root backend endpoints (outside `/api/v1`), such as `/health`.
+ * Helper for root BFF routes (outside `/api/proxy`), such as `/api/auth/*`.
  */
-export function apiOriginRequest<TResponse>(
+export function apiOriginRequest<TResponse, TBody = unknown>(
   path: string,
-  options: Omit<ApiRequestOptions<never>, 'baseUrl'> = {}
+  options: Omit<ApiRequestOptions<TBody>, 'baseUrl'> = {}
 ): Promise<TResponse> {
-  return apiRequest<TResponse, never>(path, {
+  return apiRequest<TResponse, TBody>(path, {
     ...options,
-    baseUrl: getBackendOriginUrl(),
-    skipAuth: options.skipAuth ?? true,
+    baseUrl: '',
   });
 }

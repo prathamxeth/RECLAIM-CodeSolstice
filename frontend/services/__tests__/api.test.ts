@@ -5,7 +5,7 @@ import {
   ApiError,
   apiOriginRequest,
   apiRequest,
-  configureApiAuthHooks,
+  configureApiSessionHooks,
   getInFlightGetRequestCount,
   setNetworkOnlineState,
 } from '../api';
@@ -17,14 +17,9 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-let currentToken: string | null = null;
-
 beforeEach(() => {
-  currentToken = null;
   setNetworkOnlineState(true);
-  configureApiAuthHooks({
-    getAccessToken: () => currentToken,
-    refreshAccessToken: async () => null,
+  configureApiSessionHooks({
     onSessionExpired: () => {},
   });
 });
@@ -99,7 +94,6 @@ test('offline fast-fail throws OFFLINE without calling fetch, and does not corru
   );
   assert.equal(fetchCalls, 0);
 
-  // Active in-flight request completes cleanly if offline state flips mid-flight
   setNetworkOnlineState(true);
   let resolveFetch!: (res: Response) => void;
   globalThis.fetch = (() =>
@@ -118,7 +112,10 @@ test('eligible GET requests retry on 503 and succeed without retrying mutations'
   globalThis.fetch = (async () => {
     getCalls += 1;
     if (getCalls === 1) {
-      return jsonResponse({ detail: { code: 'ai_service_unavailable', message: 'Busy' } }, 503);
+      return jsonResponse(
+        { detail: { code: 'ai_service_unavailable', message: 'Busy' } },
+        503
+      );
     }
     return jsonResponse({ items: [1] });
   }) as typeof fetch;
@@ -137,7 +134,9 @@ test('eligible GET requests retry on 503 and succeed without retrying mutations'
     await assert.rejects(
       () => apiRequest('/situations', { method, body: { title: 'Test' } }),
       (err: unknown) =>
-        err instanceof ApiError && err.code === 'SERVICE_UNAVAILABLE' && err.status === 503
+        err instanceof ApiError &&
+        err.code === 'SERVICE_UNAVAILABLE' &&
+        err.status === 503
     );
     assert.equal(mutationCalls, 1);
   }
@@ -165,7 +164,6 @@ test('concurrent identical GET requests deduplicate and clean up after completio
   assert.equal(fetchCalls, 1);
   assert.equal(getInFlightGetRequestCount(), 0);
 
-  // Failed GET must also clean up so next call retries fresh
   globalThis.fetch = (async () => {
     fetchCalls += 1;
     return jsonResponse({ detail: 'Not found' }, 404);
@@ -178,7 +176,7 @@ test('concurrent identical GET requests deduplicate and clean up after completio
   assert.equal(fetchCalls, 3);
 });
 
-test('GET deduplication keeps different query params, headers, and auth tokens independent', async () => {
+test('GET deduplication keeps different query params and custom headers independent', async () => {
   let fetchCalls = 0;
   let releaseAll!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -191,68 +189,29 @@ test('GET deduplication keeps different query params, headers, and auth tokens i
     return jsonResponse({ url: String(input), call: fetchCalls });
   }) as typeof fetch;
 
-  currentToken = 'user-token-a';
   const pQueryA = apiRequest('/situations?status=active');
   const pQueryB = apiRequest('/situations?status=resolved');
   const pHeader = apiRequest('/situations?status=active', {
     headers: { 'X-Client-View': 'compact' },
   });
 
-  currentToken = 'user-token-b';
-  const pUserB = apiRequest('/situations?status=active');
-
-  assert.equal(getInFlightGetRequestCount(), 4);
+  assert.equal(getInFlightGetRequestCount(), 3);
   releaseAll();
-  await Promise.all([pQueryA, pQueryB, pHeader, pUserB]);
-  assert.equal(fetchCalls, 4);
+  await Promise.all([pQueryA, pQueryB, pHeader]);
+  assert.equal(fetchCalls, 3);
   assert.equal(getInFlightGetRequestCount(), 0);
 });
 
-test('concurrent 401 responses share one refresh call and failed refresh triggers session expiration', async () => {
-  currentToken = 'expired-token';
-  let refreshCalls = 0;
+test('401 from BFF proxy invokes onSessionExpired and throws UNAUTHORIZED', async () => {
   let expiredEvents = 0;
-
-  configureApiAuthHooks({
-    getAccessToken: () => currentToken,
-    refreshAccessToken: async () => {
-      refreshCalls += 1;
-      currentToken = 'fresh-token';
-      return currentToken;
-    },
-    onSessionExpired: () => {
-      expiredEvents += 1;
-    },
-  });
-
-  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
-    const auth = (init?.headers as Record<string, string>)?.Authorization;
-    if (auth === 'Bearer fresh-token') {
-      return jsonResponse({ ok: true });
-    }
-    return jsonResponse({ detail: 'Unauthorized' }, 401);
-  }) as typeof fetch;
-
-  const [a, b] = await Promise.all([
-    apiRequest<{ ok: boolean }>('/situations'),
-    apiRequest<{ ok: boolean }>('/dashboard'),
-  ]);
-  assert.deepEqual(a, { ok: true });
-  assert.deepEqual(b, { ok: true });
-  assert.equal(refreshCalls, 1);
-  assert.equal(expiredEvents, 0);
-
-  // Now simulate refresh failure -> onSessionExpired fires
-  configureApiAuthHooks({
-    getAccessToken: () => 'still-expired',
-    refreshAccessToken: async () => null,
+  configureApiSessionHooks({
     onSessionExpired: () => {
       expiredEvents += 1;
     },
   });
 
   globalThis.fetch = (async () =>
-    jsonResponse({ detail: 'Unauthorized' }, 401)) as typeof fetch;
+    jsonResponse({ detail: 'Session expired' }, 401)) as typeof fetch;
 
   await assert.rejects(
     () => apiRequest('/situations'),
@@ -267,7 +226,6 @@ test('external AbortSignal cancellation during retry backoff rejects immediately
 
   globalThis.fetch = (async () => {
     fetchCalls += 1;
-    // Schedule abort shortly after first 503 enters retry sleep(400ms)
     queueMicrotask(() => controller.abort());
     return jsonResponse({ detail: 'Temporary error' }, 503);
   }) as typeof fetch;
@@ -319,49 +277,20 @@ test('invalid non-JSON 200 response body maps to INVALID_PAYLOAD', async () => {
   );
 });
 
-test('apiOriginRequest hits root origin without auth and skipAuthRefresh skips refresh on 401', async () => {
-  currentToken = 'active-token';
-  let refreshCalls = 0;
-  let expiredEvents = 0;
-  let seenHealthUrl = '';
-  let seenHealthAuth: string | undefined;
-
-  configureApiAuthHooks({
-    getAccessToken: () => currentToken,
-    refreshAccessToken: async () => {
-      refreshCalls += 1;
-      return 'new-token';
-    },
-    onSessionExpired: () => {
-      expiredEvents += 1;
-    },
-  });
+test('apiOriginRequest hits same-origin BFF auth route and sends same-origin credentials', async () => {
+  let seenUrl = '';
+  let seenCredentials: RequestCredentials | undefined;
 
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input);
-    if (url.endsWith('/health')) {
-      seenHealthUrl = url;
-      seenHealthAuth = (init?.headers as Record<string, string>)?.Authorization;
-      return jsonResponse({
-        status: 'ok',
-        service: 'RECLAIM — CodeSolstice API',
-        environment: 'development',
-      });
-    }
-    return jsonResponse({ detail: 'Unauthorized' }, 401);
+    seenUrl = String(input);
+    seenCredentials = init?.credentials;
+    return jsonResponse({ authenticated: true });
   }) as typeof fetch;
 
-  const health = await apiOriginRequest<{ status: string }>('/health');
-  assert.equal(health.status, 'ok');
-  assert.equal(seenHealthUrl, 'http://localhost:8000/health');
-  assert.equal(seenHealthAuth, undefined);
-
-  await assert.rejects(
-    () => apiRequest('/users/me', { skipAuthRefresh: true }),
-    (err: unknown) => err instanceof ApiError && err.status === 401
-  );
-  assert.equal(refreshCalls, 0);
-  assert.equal(expiredEvents, 0);
+  const res = await apiOriginRequest<{ authenticated: boolean }>('/api/auth/me');
+  assert.equal(res.authenticated, true);
+  assert.equal(seenUrl, '/api/auth/me');
+  assert.equal(seenCredentials, 'same-origin');
 });
 
 test('correlation X-Request-ID is sent and propagated to ApiError.requestId', async () => {
@@ -399,17 +328,9 @@ test('correlation X-Request-ID is sent and propagated to ApiError.requestId', as
   );
 });
 
-test('cancelled request never triggers refreshAccessToken or onSessionExpired', async () => {
-  currentToken = 'active-token';
-  let refreshCalls = 0;
+test('cancelled request never triggers onSessionExpired', async () => {
   let expiredEvents = 0;
-
-  configureApiAuthHooks({
-    getAccessToken: () => currentToken,
-    refreshAccessToken: async () => {
-      refreshCalls += 1;
-      return 'new-token';
-    },
+  configureApiSessionHooks({
     onSessionExpired: () => {
       expiredEvents += 1;
     },
@@ -422,6 +343,5 @@ test('cancelled request never triggers refreshAccessToken or onSessionExpired', 
     () => apiRequest('/situations', { signal: controller.signal }),
     (err: unknown) => err instanceof ApiError && err.code === 'CANCELLED'
   );
-  assert.equal(refreshCalls, 0);
   assert.equal(expiredEvents, 0);
 });

@@ -24,11 +24,14 @@ async function proxyRequest(
       ? undefined
       : await req.text();
 
+  const requestId = req.headers.get("X-Request-ID");
+
   const callUpstream = (token: string | null) =>
     fetch(targetUrl, {
       method: req.method,
       headers: {
         "Content-Type": "application/json",
+        ...(requestId ? { "X-Request-ID": requestId } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body,
@@ -67,11 +70,13 @@ async function proxyRequest(
   }
 
   const data = await upstream.text();
+  const upstreamRequestId = upstream.headers.get("X-Request-ID") || requestId;
   return new NextResponse(data, {
     status: upstream.status,
     headers: {
       "Content-Type":
         upstream.headers.get("Content-Type") || "application/json",
+      ...(upstreamRequestId ? { "X-Request-ID": upstreamRequestId } : {}),
     },
   });
 }

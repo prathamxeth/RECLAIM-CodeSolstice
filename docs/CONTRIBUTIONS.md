@@ -53,3 +53,10 @@
   - Added `render.yaml` and `backend/Procfile` for Render + Neon PostgreSQL deployment (`alembic upgrade head`, `--proxy-headers`, `/health`).
   - Strengthened `validate_production_security()` in `backend/app/core/config.py` to reject default or `<32`-char `JWT_SECRET_KEY` values in `production`.
   - Added Phase 03 Pytest suites (`backend/tests/test_ai_integration.py`, `backend/tests/test_phase3_readiness.py`) verifying `AI_SERVICE_URL` HTTP dispatch/timeout/`503` fallback, Neon SSL URL normalization, log privacy, and Expo E2E smoke flow (`14/14` passing).
+
+## PWA Migration & BFF Integration (`feature/api-integration`)
+- **Ayush (APIs & Integration):**
+  - Created `backup/expo-stage7-before-pwa-merge` and checkpointed Stage 1–7 (`5609692`), then merged `origin/integration/pwa-fullstack` (`59a4de2`).
+  - Adapted `frontend/constants/api.ts`, `frontend/services/api.ts`, `frontend/services/auth.ts`, and `frontend/app/api/proxy/[...path]/route.ts` for Next.js BFF HttpOnly cookie auth (`/api/auth/*`) and same-origin proxy (`/api/proxy/*`) with `X-Request-ID` correlation.
+  - Consolidated `frontend/lib/recoveryApi.ts` onto `frontend/services/{situations,recovery}.ts` and added required `category` & `urgency` selectors in `frontend/app/intake/page.tsx` and `frontend/app/analysis/page.tsx`.
+  - Preserved `backend/app/api/health.py` (`GET /health/ready`), `backend/app/main.py` (`request_correlation_middleware`), and `backend/app/integrations/*` (`GeminiLLMProvider`); verified `npm run lint`, `npx tsc --noEmit`, `npm run build`, `15/15` frontend BFF tests, and `29/29` backend `pytest` tests.

@@ -1,3 +1,7 @@
+import { replanRecovery } from '../services/recovery';
+import { createSituation } from '../services/situations';
+import type { RecoveryPlanRead, SituationDetail } from '../types/api';
+
 export type AnalysisStage =
   | "understanding"
   | "retrieving"
@@ -65,22 +69,45 @@ export const DEV_LAPTOP_CRASH_FIXTURE: RecoveryPlanResponse = {
   ],
 };
 
+function mapPlanToActions(plan: RecoveryPlanRead | null): RecoveryActionItem[] {
+  if (!plan) return [];
+  return plan.actions.map((action) => ({
+    id: action.id,
+    title: action.title,
+    completed: action.status === "completed",
+    blocked: action.status === "blocked",
+    explanation: action.description || undefined,
+  }));
+}
+
+function mapSituationToPlanResponse(detail: SituationDetail): RecoveryPlanResponse {
+  return {
+    id: detail.id,
+    title: detail.title,
+    summary: detail.latest_plan?.summary,
+    status: detail.status === "resolved" ? "resolved" : "active",
+    createdAt: detail.created_at,
+    stage: "ready",
+    actions: mapPlanToActions(detail.latest_plan),
+  };
+}
+
 export async function analyzeSituation(
   description: string,
+  category: string,
+  urgency: string,
   signal?: AbortSignal
 ): Promise<RecoveryPlanResponse> {
-  const response = await fetch("/api/proxy/situations", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ title: description.slice(0, 80), description }),
-    signal,
-  });
-
-  if (!response.ok) {
-    throw new Error(`API responded with status ${response.status}`);
-  }
-
-  return (await response.json()) as RecoveryPlanResponse;
+  const detail = await createSituation(
+    {
+      title: description.trim().slice(0, 80) || "Untitled situation",
+      description: description.trim(),
+      category,
+      urgency,
+    },
+    signal
+  );
+  return mapSituationToPlanResponse(detail);
 }
 
 export async function sendFollowUpQuestion(
@@ -88,22 +115,8 @@ export async function sendFollowUpQuestion(
   question: string,
   signal?: AbortSignal
 ): Promise<{ answer: string; sources?: RecoverySource[] }> {
-  const response = await fetch(
-    `/api/proxy/situations/${encodeURIComponent(situationId)}/replan`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ reason: question }),
-      signal,
-    }
-  );
-
-  if (!response.ok) {
-    throw new Error(`API responded with status ${response.status}`);
-  }
-
-  return (await response.json()) as {
-    answer: string;
-    sources?: RecoverySource[];
+  const plan = await replanRecovery(situationId, { reason: question }, signal);
+  return {
+    answer: plan.summary,
   };
 }
