@@ -2,10 +2,21 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 SituationStatus = Literal["active", "resolved", "archived"]
 ActionStatus = Literal["pending", "in_progress", "completed", "blocked", "skipped"]
+
+
+class SourceReference(BaseModel):
+    """RAG citation metadata attached to plans, actions, or follow-up answers."""
+
+    model_config = ConfigDict(extra="allow")
+
+    title: str = Field(min_length=1, max_length=300)
+    url: str | None = Field(default=None, max_length=1000)
+    snippet: str | None = Field(default=None, max_length=4000)
+    source_id: str | None = Field(default=None, max_length=200)
 
 
 class SituationCreate(BaseModel):
@@ -53,9 +64,14 @@ class ActionCreate(BaseModel):
     """Create a manual action item on a situation's checklist."""
 
     title: str = Field(min_length=1, max_length=200)
-    description: str = Field(default="", max_length=2000)
+    description: str = Field(
+        default="",
+        max_length=2000,
+        validation_alias=AliasChoices("description", "explanation"),
+    )
     priority: str = Field(default="medium", min_length=1, max_length=32)
     position: int | None = Field(default=None, ge=0)
+    sources: list[SourceReference] = Field(default_factory=list)
 
 
 class ActionUpdate(BaseModel):
@@ -67,6 +83,7 @@ class ActionUpdate(BaseModel):
     status: ActionStatus | None = None
     position: int | None = Field(default=None, ge=0)
     blocked_reason: str | None = Field(default=None, max_length=1000)
+    sources: list[SourceReference] | None = None
 
 
 class ActionEventRead(BaseModel):
@@ -81,16 +98,8 @@ class ActionEventRead(BaseModel):
     created_at: datetime
 
 
-class ActionSourceRead(BaseModel):
-    """Validated source citation attached to an action item."""
-
-    title: str
-    url: str
-    excerpt: str = ""
-
-
 class ActionRead(BaseModel):
-    """Serialized action item with transition events."""
+    """Serialized action item with transition events and persisted citations."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -102,8 +111,8 @@ class ActionRead(BaseModel):
     status: str
     position: int
     blocked_reason: str | None
-    sources: list[ActionSourceRead] = Field(default_factory=list)
     completed_at: datetime | None
+    sources: list[SourceReference] = Field(default_factory=list)
     created_at: datetime
     events: list[ActionEventRead] = Field(default_factory=list)
 
@@ -122,15 +131,66 @@ class ReplanRequest(BaseModel):
     additional_notes: str | None = Field(default=None, max_length=2000)
 
 
+class PersistPlanActionInput(BaseModel):
+    """Action item supplied in a pre-generated AI plan payload."""
+
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(
+        default="",
+        max_length=2000,
+        validation_alias=AliasChoices("description", "explanation"),
+    )
+    priority: str = Field(default="medium", min_length=1, max_length=32)
+    position: int | None = Field(default=None, ge=0)
+    sources: list[SourceReference] = Field(default_factory=list)
+
+
+class PersistPlanRequest(BaseModel):
+    """Single-transaction persistence payload for a streamed or pre-generated AI plan."""
+
+    situation_id: uuid.UUID | None = None
+    idempotency_key: str | None = Field(default=None, min_length=1, max_length=128)
+    title: str | None = Field(default=None, max_length=200)
+    description: str = Field(min_length=3, max_length=5000)
+    category: str = Field(default="general", min_length=1, max_length=64)
+    urgency: str = Field(default="medium", min_length=1, max_length=32)
+    plan_title: str | None = Field(default=None, max_length=200)
+    summary: str = Field(default="", max_length=4000)
+    explanation: str | None = Field(default=None, max_length=4000)
+    sources: list[SourceReference] = Field(default_factory=list)
+    actions: list[PersistPlanActionInput] = Field(min_length=1)
+    context: SituationContextUpsert | None = None
+
+
+class FollowUpRequest(BaseModel):
+    """Non-mutating follow-up question payload (accepts question or reason alias)."""
+
+    question: str = Field(
+        min_length=1,
+        max_length=2000,
+        validation_alias=AliasChoices("question", "reason"),
+    )
+
+
+class FollowUpResponse(BaseModel):
+    """Non-mutating follow-up answer paired with RAG source citations."""
+
+    answer: str
+    sources: list[SourceReference] = Field(default_factory=list)
+
+
 class RecoveryPlanRead(BaseModel):
-    """Serialized recovery plan with ordered actions."""
+    """Serialized recovery plan with ordered actions and persisted citations."""
 
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
     situation_id: uuid.UUID
     version: int
+    title: str | None = None
     summary: str
+    explanation: str | None = None
+    sources: list[SourceReference] = Field(default_factory=list)
     created_at: datetime
     actions: list[ActionRead] = Field(default_factory=list)
 

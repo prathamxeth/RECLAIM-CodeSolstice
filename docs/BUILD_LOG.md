@@ -9,7 +9,6 @@
 - Configured GitHub Actions CI workflow for frontend lint/typecheck/build and backend pytest.
 - Created initial documentation files and environment variable templates.
 
-<<<<<<< HEAD
 ## 2026-12-28 — Phase 01: API Integration Environment & Foundation (`feature/api-integration`)
 - Cloned `RECLAIM-CodeSolstice`, fetched all remote branches, and created `feature/api-integration` from `origin/develop`.
 - Configured Python 3.12 virtual environment (`backend/.venv`), installed backend dependencies, installed frontend dependencies (`npm ci`), and initialized local `.env` / `.env.local` files from `.env.example` templates.
@@ -60,8 +59,6 @@
 - Hardened `validate_production_security()` in `backend/app/core/config.py` to enforce >=32-character non-default `JWT_SECRET_KEY` in production.
 - Added `backend/tests/test_ai_integration.py` and `backend/tests/test_phase3_readiness.py`; verified `14/14` Pytest tests passing and `/openapi.json` (`15` paths).
 
-=======
->>>>>>> origin/integration/pwa-fullstack
 ## 2026-12-28 — Phase 02: Frontend Foundation & Design System
 - Removed unused Next.js starter SVGs from `frontend/public/`.
 - Established Neo-Retro Editorial design tokens in `frontend/app/globals.css` and `frontend/app/layout.tsx` (`Space Grotesk`, `JetBrains Mono`, `#F5F1E6` cream grid, `#00CFE5` cyan, `#FFDB00` yellow, `#F92685` hot pink, `#111111` near-black).
@@ -129,3 +126,30 @@
 ## 2026-12-29 — Standalone AI/RAG Service Entry Point
 - Added `backend/app/ai_main.py` for standalone Render deployment (`uvicorn app.ai_main:app --host 0.0.0.0 --port $PORT`, `healthCheckPath: /health`).
 - Verified full `pytest -v` (20/20 passed) and frontend `lint`, `tsc --noEmit`, and `npm run build`.
+
+## 2026-12-29 — PWA/BFF Contract Audit & AI HTTP Spec (`feature/backend` — Sumit)
+- Audited `origin/integration/pwa-fullstack` (`14947fc`) against live Render OpenAPI: updated `UserRegister` (`full_name` alias + optional fallback) and `SituationCreate` (`category="general"`, `urgency="medium"` defaults) to match `frontend/app/login/page.tsx` and `frontend/lib/recoveryApi.ts`.
+- Documented `AI_SERVICE_URL` HTTP contract (`POST /plan`, `POST /replan`, timeout, `503` error schema) and added optional `AI_SERVICE_API_KEY` Bearer auth support in `backend/app/services/ai_service.py`, `backend/app/core/config.py`, `backend/.env.example`, and `render.yaml`.
+- Verified `17/17` Pytest tests passing and live Render `/health` + `/openapi.json` (`15` paths).
+
+## 2026-12-29 — Non-Mutating Follow-Up & Persistent RAG Sources (`feature/backend` — Sumit)
+- Added additive Alembic migration `517dbfaf4d9f` (`down_revision = d45cbc638d53`) adding `sources` columns (`JSONB`/`JSON`, server default `'[]'`) to `recovery_plans` and `actions`.
+- Added `SourceReference`, `FollowUpRequest` (`question` / `reason` alias), `FollowUpResponse`, and `POST /api/v1/situations/{id}/follow-up` dispatching to `POST {AI_SERVICE_URL}/follow-up` with `503` fallback and zero plan/action mutations.
+- Persisted plan-level and action-level RAG `sources` in `situation_service.py` and `ai_service.py`; updated `render.yaml` `startCommand` to `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers`.
+- Verified existing-row migration safety in `reclaim_db` and `17/17` Pytest tests passing.
+
+## 2026-12-29 — Phase 06: Production AI/RAG Backend Integration (`feature/backend` — Sumit)
+- Audited live AI/RAG OpenAPI (`https://reclaim-codesolstice-bx5l.onrender.com/openapi.json`) and aligned `RemoteHTTPAIService` payloads (`situation: str`, `completed_actions: list[str]`, `new_constraints: str | None`, `Authorization: Bearer` + `X-Api-Key`) and response parsing (`title`, `summary`, `explanation`, `actions`, `sources`).
+- Added additive Alembic migration `f1874f62662f` (`down_revision = 517dbfaf4d9f`) adding nullable `recovery_plans.title` and `recovery_plans.explanation`.
+- Added atomic transaction rollback and duplicate-plan protection in `situation_service.py`; verified `20/20` Pytest tests passing.
+- Raised default `AI_SERVICE_TIMEOUT_SECONDS` to `45.0` and added safe upstream HTTP status logging in `ai_service.py` after verifying live Render production workflows and all 3 demo scenarios on `reclaim-codesolstice-bx5l.onrender.com`.
+
+## 2026-12-29 — Phase 07: Production DB & AI Service Verification (`feature/backend` — Sumit)
+- Verified live Render deployment (`/health` `ok`, `/openapi.json` `16` paths) and confirmed linear Alembic chain `d45cbc638d53 -> 517dbfaf4d9f -> f1874f62662f` without `9a1f2c3d4e5b`.
+- Verified `recovery_plans.sources` and `actions.sources` (`jsonb`, `NOT NULL`, `'[]'::jsonb`) in local `reclaim_db`; verified live Render auth rotation, `/follow-up` non-mutation, cross-user `404` isolation, and synthetic user cleanup (`204`).
+- Confirmed Render `/plan` and `/follow-up` fail closed (`503 ai_service_unavailable`) until matching `AI_SERVICE_API_KEY` is synced on Render; ran `pytest -v` (`20 passed`).
+
+## 2026-12-29 — Phase 09C Audit & Atomic `persist-plan` Endpoint (`feature/backend` — Sumit)
+- Audited `origin/feature/ai-rag` (`23e7f33`, `frontend/app/api/ai/stream/route.ts`) against `feature/backend` models and services.
+- Implemented `POST /api/v1/situations/persist-plan` (`PersistPlanRequest`, `persist_streamed_plan`) to atomically persist `situations`, `situation_context`, `recovery_plans` (`version`, `title`, `summary`, `explanation`, `sources`), and `actions` (`priority`, `position`, `sources`) in a single transaction with `db.rollback()` and `idempotency_key` support (zero new migrations).
+- Added `backend/tests/test_persist_plan.py` and verified `23/23` Pytest tests passing.

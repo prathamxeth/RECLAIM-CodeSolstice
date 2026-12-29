@@ -11,6 +11,9 @@ from app.schemas.recovery import (
     ActionRead,
     CheckInCreate,
     CheckInRead,
+    FollowUpRequest,
+    FollowUpResponse,
+    PersistPlanRequest,
     PlanGenerateRequest,
     RecoveryPlanRead,
     ReplanRequest,
@@ -24,6 +27,7 @@ from app.schemas.recovery import (
 )
 from app.services.ai_service import RecoveryAIService, get_ai_service
 from app.services.situation_service import (
+    ask_follow_up,
     create_check_in,
     create_manual_action,
     create_situation,
@@ -33,6 +37,7 @@ from app.services.situation_service import (
     get_owned_situation,
     list_check_ins,
     list_situations,
+    persist_streamed_plan,
     replan_with_ai,
     serialize_situation_detail,
     update_situation,
@@ -50,6 +55,20 @@ def create_situation_endpoint(
 ) -> SituationDetail:
     """Create a crisis situation for the authenticated user."""
     return create_situation(db, current_user, payload)
+
+
+@router.post(
+    "/persist-plan",
+    response_model=SituationDetail,
+    status_code=status.HTTP_201_CREATED,
+)
+def persist_plan_endpoint(
+    payload: PersistPlanRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> SituationDetail:
+    """Atomically persist a situation, context, recovery plan, and all actions."""
+    return persist_streamed_plan(db, current_user, payload)
 
 
 @router.get("", response_model=list[SituationSummary])
@@ -158,6 +177,24 @@ def replan_endpoint(
         user=current_user,
         situation_id=situation_id,
         payload=payload,
+        ai_service=ai_service,
+    )
+
+
+@router.post("/{situation_id}/follow-up", response_model=FollowUpResponse)
+def follow_up_endpoint(
+    situation_id: uuid.UUID,
+    payload: FollowUpRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    ai_service: RecoveryAIService = Depends(get_ai_service),
+) -> FollowUpResponse:
+    """Answer a non-mutating follow-up question via AI/RAG (503 if unconfigured)."""
+    return ask_follow_up(
+        db=db,
+        user=current_user,
+        situation_id=situation_id,
+        question=payload.question,
         ai_service=ai_service,
     )
 

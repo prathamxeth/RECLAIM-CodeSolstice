@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     refresh_token_expire_days: int = 30
     ai_service_url: str = ""
     ai_service_api_key: str = ""
-    ai_service_timeout_seconds: float = 20.0
+    ai_service_timeout_seconds: float = 45.0
 
     model_config = SettingsConfigDict(
         env_file=".env",

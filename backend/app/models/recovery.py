@@ -2,12 +2,12 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, Uuid
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
 from app.core.security import utcnow
+from app.models.situation import JSONType
 
 
 class RecoveryPlan(Base):
@@ -24,7 +24,10 @@ class RecoveryPlan(Base):
         nullable=False,
     )
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    title: Mapped[str | None] = mapped_column(String(200), nullable=True)
     summary: Mapped[str] = mapped_column(Text, nullable=False)
+    explanation: Mapped[str | None] = mapped_column(Text, nullable=True)
+    sources: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )
@@ -56,12 +59,8 @@ class Action(Base):
     status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False)
     position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     blocked_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
-    sources: Mapped[list[dict[str, Any]]] = mapped_column(
-        JSON().with_variant(JSONB(), "postgresql"),
-        default=list,
-        nullable=False,
-    )
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sources: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )

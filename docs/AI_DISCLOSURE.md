@@ -3,7 +3,6 @@
 ## Phase 01 — Project Foundation (2026-12-28)
 - An AI coding assistant (Antigravity / Gemini Hydrogen (Low)) was used to scaffold the repository structure, configuration files, FastAPI health endpoint, CI workflow, and initial documentation templates.
 - No LLM provider or RAG pipeline has been integrated into the application runtime yet.
-<<<<<<< HEAD
 - All generated files were verified locally via `pytest`, `npm run lint`, `tsc --noEmit`, and `npm run build` where applicable.
 
 ## Phase 01 — API Integration Setup (`feature/api-integration`, 2026-12-28)
@@ -127,3 +126,35 @@
 ## Phase 06 — RECLAIM RAG Pipeline & SSE Events (2026-12-29)
 - Implemented `backend/app/ai/` (`rag/chunker.py`, `retrieval/hybrid.py`, `providers/gemini.py`, `guardrails/validator.py`, `rag/pipeline.py`) and `backend/app/api/ai_rag.py` (`/api/v1/ai/health`, `/api/v1/ai/analyze`, `/api/v1/ai/analyze/stream`).
 - Updated `frontend/components/AnalysisPixelMatrix.tsx` to the 7×7 pixel-cross patterns from `reclaim-rag-motion.html`.
+
+## PWA/BFF Contract Audit & AI Integration Spec (`feature/backend`, 2026-12-29)
+- **AI Assistant Used:** Antigravity assisted Sumit with auditing `origin/integration/pwa-fullstack` (`14947fc`) against live Render OpenAPI, updating `UserRegister` and `SituationCreate` compatibility for Next.js BFF callers, adding optional `AI_SERVICE_API_KEY` header support, documenting the `AI_SERVICE_URL` HTTP contract in `backend/app/services/ai_service.py`, and expanding Pytest verification.
+- **Verification Performed:**
+  - Verified live Render `https://reclaim-codesolstice.onrender.com/health` (`ok`, `production`) and `/openapi.json` (`0.3.0`, `15` paths).
+  - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `17 passed` (including `full_name`/optional registration, minimal situation intake, and `AI_SERVICE_API_KEY` Bearer header dispatch).
+
+## Non-Mutating Follow-Up Endpoint & Persistent RAG Sources (`feature/backend`, 2026-12-29)
+- **AI Assistant Used:** Antigravity assisted Sumit with implementing additive Alembic migration `517dbfaf4d9f` (`recovery_plans.sources`, `actions.sources`), `SourceReference`, `POST /api/v1/situations/{id}/follow-up`, `RemoteHTTPAIService.follow_up()`, and citation persistence across `/plan` and `/replan`.
+- **Verification Performed:**
+  - Verified additive migration `d45cbc638d53 -> 517dbfaf4d9f` against `reclaim_db` with existing rows preserved (`sources = []`).
+  - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `17 passed` (covering `/follow-up` `503` fallback, non-mutation of plan/version, cross-user `404` isolation, and persistence of plan/action `sources` across `/plan`, `/replan`, and `GET` calls).
+
+## Phase 06 — Production AI/RAG Backend Integration (`feature/backend`, 2026-12-29)
+- **AI Assistant Used:** Antigravity assisted Sumit with auditing `https://reclaim-codesolstice-bx5l.onrender.com/openapi.json`, aligning `RemoteHTTPAIService` request/response mapping (`title`, `summary`, `actions`, `explanation`, `sources`), creating additive migration `f1874f62662f`, adding atomic rollback/duplicate-plan protection, and updating tests.
+- **Verification Performed:**
+  - Verified additive migration `517dbfaf4d9f -> f1874f62662f` in `reclaim_db`.
+  - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `20 passed` (covering live AI contract mapping, timeout/`502`/`503`/invalid-JSON fallback with zero partial DB writes, duplicate-plan protection, auth/refresh rotation, cross-user isolation, and BFF compatibility).
+  - Verified live Render production endpoints (`auth/register`, `auth/login`, `auth/refresh`, manual actions, situation resolve/reopen, `dashboard`, `DELETE /users/me`), raised default `AI_SERVICE_TIMEOUT_SECONDS` to `45.0`, and verified all 3 demo scenarios directly against `https://reclaim-codesolstice-bx5l.onrender.com/api/v1/ai/analyze`.
+
+## Phase 07 — Production Database & AI Service Verification (`feature/backend`, 2026-12-29)
+- **AI Assistant Used:** Antigravity assisted Sumit with running redacted Phase 07 deployment, migration-chain, cross-user isolation, non-mutating `/follow-up`, and Pytest verification checks.
+- **Verification Performed:**
+  - Verified live Render `/health` (`ok`, `production`) and `/openapi.json` (`0.3.0`, `16` paths) and confirmed `9a1f2c3d4e5b` is absent from `backend/alembic/versions/` and `alembic_version`.
+  - Verified local PostgreSQL `reclaim_db` at `f1874f62662f` (`recovery_plans.sources` and `actions.sources` as `jsonb`, `NOT NULL`, default `'[]'::jsonb`); direct SQL access to production Neon was not run locally because `backend/.env` points to `localhost:5432/reclaim_db`.
+  - Verified live Render synthetic user flow (`register` -> `login` -> `refresh` rotation -> `POST /situations` -> `/follow-up` non-mutation -> cross-user `404` isolation -> `DELETE /users/me` `204`); `/plan` and `/follow-up` returned `503` pending matching `AI_SERVICE_API_KEY` configuration in Render.
+  - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `20 passed`.
+
+## Phase 09C Audit & Atomic `persist-plan` Endpoint (`feature/backend`, 2026-12-29)
+- **AI Assistant Used:** Antigravity assisted Sumit with auditing `origin/feature/ai-rag` (`23e7f33`) and implementing `POST /api/v1/situations/persist-plan` with single-transaction rollback, `idempotency_key` deduplication, and `test_persist_plan.py`.
+- **Verification Performed:**
+  - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `23 passed` (including atomic plan/action citation persistence, idempotent retry deduplication, simulated commit-failure rollback leaving zero orphan rows, cross-user `404` isolation, and `/api/v1/dashboard` verification).
