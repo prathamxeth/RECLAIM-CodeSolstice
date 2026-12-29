@@ -58,6 +58,15 @@ class AIServiceUnavailableError(Exception):
 
 
 @dataclass(frozen=True)
+class AISourceRef:
+    """Validated source citation returned by Pratham's AI/RAG service."""
+
+    title: str
+    url: str
+    excerpt: str = ""
+
+
+@dataclass(frozen=True)
 class AIPlannedAction:
     """Normalized action returned by Pratham's AI/RAG service."""
 
@@ -65,6 +74,7 @@ class AIPlannedAction:
     description: str = ""
     priority: str = "medium"
     position: int = 0
+    sources: tuple[AISourceRef, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -176,12 +186,31 @@ class RemoteHTTPAIService:
         for idx, item in enumerate(raw_actions):
             if not isinstance(item, dict) or not str(item.get("title") or "").strip():
                 continue
+            raw_sources = item.get("sources")
+            parsed_sources: list[AISourceRef] = []
+            if isinstance(raw_sources, list):
+                for src in raw_sources:
+                    if not isinstance(src, dict):
+                        continue
+                    src_title = str(src.get("title") or "").strip()
+                    src_url = str(src.get("url") or "").strip()
+                    if src_title and (src_url.startswith("https://") or src_url.startswith("http://")):
+                        parsed_sources.append(
+                            AISourceRef(
+                                title=src_title,
+                                url=src_url,
+                                excerpt=str(src.get("excerpt") or "").strip(),
+                            )
+                        )
             actions.append(
                 AIPlannedAction(
                     title=str(item["title"]).strip(),
-                    description=str(item.get("description") or "").strip(),
+                    description=str(
+                        item.get("description") or item.get("explanation") or ""
+                    ).strip(),
                     priority=str(item.get("priority") or "medium").strip(),
                     position=int(item.get("position", idx)),
+                    sources=tuple(parsed_sources),
                 )
             )
         return AIPlanOutput(summary=summary, actions=actions)

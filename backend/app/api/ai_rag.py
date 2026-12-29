@@ -1,6 +1,7 @@
 import json
 import os
 from typing import Any
+
 from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -15,15 +16,15 @@ class AnalyzeRequest(BaseModel):
 
 
 class PlanAdapterRequest(BaseModel):
-    situation: str = Field(..., min_length=1, max_length=4000)
+    situation: str | dict[str, Any]
     context: dict[str, Any] | None = None
     additional_notes: str | None = None
 
 
 class ReplanAdapterRequest(PlanAdapterRequest):
-    completed_actions: list[str] = Field(default_factory=list)
+    completed_actions: list[str | dict[str, Any]] = Field(default_factory=list)
     reason: str | None = None
-    new_constraints: str | None = None
+    new_constraints: str | list[str] | None = None
 
 
 def _verify_service_key(x_api_key: str | None, authorization: str | None) -> None:
@@ -37,6 +38,74 @@ def _verify_service_key(x_api_key: str | None, authorization: str | None) -> Non
     )
     if x_api_key != expected and bearer != expected:
         raise HTTPException(status_code=401, detail="Invalid AI service key")
+
+
+def _format_situation_query(
+    situation: str | dict[str, Any],
+    context: dict[str, Any] | None = None,
+    additional_notes: str | None = None,
+) -> str:
+    if isinstance(situation, str):
+        parts = [situation.strip()]
+    else:
+        title = str(situation.get("title") or "").strip()
+        description = str(situation.get("description") or "").strip()
+        category = str(situation.get("category") or "").strip()
+        urgency = str(situation.get("urgency") or "").strip()
+        parts = [p for p in (title, description) if p]
+        meta = [
+            f"category={category}" if category else "",
+            f"urgency={urgency}" if urgency else "",
+        ]
+        meta_str = ", ".join(m for m in meta if m)
+        if meta_str:
+            parts.append(f"({meta_str})")
+
+    if context:
+        resources = context.get("available_resources")
+        constraints = context.get("constraints")
+        if resources:
+            parts.append(f"Available resources: {resources}")
+        if constraints:
+            parts.append(f"Constraints: {constraints}")
+
+    if additional_notes and additional_notes.strip():
+        parts.append(f"Notes: {additional_notes.strip()}")
+
+    return "\n".join(parts).strip()
+
+
+def _format_completed_actions(items: list[str | dict[str, Any]]) -> list[str]:
+    titles: list[str] = []
+    for item in items:
+        if isinstance(item, str) and item.strip():
+            titles.append(item.strip())
+        elif isinstance(item, dict):
+            title = str(item.get("title") or "").strip()
+            if title:
+                titles.append(title)
+    return titles
+
+
+def _normalize_adapter_plan(plan: dict[str, Any]) -> dict[str, Any]:
+    """Ensure /plan and /replan responses satisfy both UI and RemoteHTTPAIService."""
+    normalized_actions = []
+    for idx, action in enumerate(plan.get("actions", [])):
+        explanation = str(
+            action.get("explanation") or action.get("description") or ""
+        ).strip()
+        normalized_actions.append(
+            {
+                **action,
+                "description": explanation,
+                "priority": str(action.get("priority") or "medium").strip(),
+                "position": int(action.get("position", idx)),
+            }
+        )
+    return {
+        **plan,
+        "actions": normalized_actions,
+    }
 
 
 @router.get("/api/v1/ai/health")
@@ -76,10 +145,13 @@ async def plan_adapter(
     authorization: str | None = Header(default=None),
 ) -> dict:
     _verify_service_key(x_api_key, authorization)
-    query = payload.situation
-    if payload.additional_notes:
-        query = f"{query}\nNotes: {payload.additional_notes}"
-    return await analyze_once(AnalyzeRequest(situation=query))
+    query = _format_situation_query(
+        payload.situation, payload.context, payload.additional_notes
+    )
+    if len(query) < 3:
+        raise HTTPException(status_code=422, detail="Situation description is too short")
+    plan = await analyze_once(AnalyzeRequest(situation=query[:2000]))
+    return _normalize_adapter_plan(plan)
 
 
 @router.post("/replan")
@@ -89,11 +161,26 @@ async def replan_adapter(
     authorization: str | None = Header(default=None),
 ) -> dict:
     _verify_service_key(x_api_key, authorization)
-    parts = [payload.situation]
-    if payload.reason:
-        parts.append(f"Reason: {payload.reason}")
+    base_query = _format_situation_query(
+        payload.situation, payload.context, payload.additional_notes
+    )
+    parts = [base_query] if base_query else []
+    if payload.reason and payload.reason.strip():
+        parts.append(f"Reason: {payload.reason.strip()}")
     if payload.new_constraints:
-        parts.append(f"Constraints: {payload.new_constraints}")
-    if payload.completed_actions:
-        parts.append(f"Already completed: {', '.join(payload.completed_actions)}")
-    return await analyze_once(AnalyzeRequest(situation="\n".join(parts)))
+        constraints_text = (
+            ", ".join(str(c) for c in payload.new_constraints)
+            if isinstance(payload.new_constraints, list)
+            else str(payload.new_constraints)
+        )
+        if constraints_text.strip():
+            parts.append(f"Constraints: {constraints_text.strip()}")
+    completed = _format_completed_actions(payload.completed_actions)
+    if completed:
+        parts.append(f"Already completed: {', '.join(completed)}")
+
+    combined = "\n".join(parts).strip()
+    if len(combined) < 3:
+        raise HTTPException(status_code=422, detail="Replan context is too short")
+    plan = await analyze_once(AnalyzeRequest(situation=combined[:2000]))
+    return _normalize_adapter_plan(plan)

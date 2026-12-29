@@ -123,6 +123,12 @@ export interface ActionEventRead {
   created_at: string;
 }
 
+export interface ActionSourceRead {
+  title: string;
+  url: string;
+  excerpt?: string;
+}
+
 export interface ActionItemRead {
   id: string;
   plan_id: string;
@@ -132,6 +138,7 @@ export interface ActionItemRead {
   status: ActionStatus | string;
   position: number;
   blocked_reason: string | null;
+  sources?: ActionSourceRead[];
   completed_at: string | null;
   created_at: string;
   events: ActionEventRead[];

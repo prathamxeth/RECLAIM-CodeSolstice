@@ -161,3 +161,128 @@ def test_ai_service_timeout_or_upstream_error_returns_503(
         assert replan_res.json()["detail"]["code"] == "ai_service_unavailable"
     finally:
         get_settings.cache_clear()
+
+
+def test_ai_service_sources_persist_and_filter_across_plan_and_replan(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    trusted_source = {
+        "title": "CERT-In Banking Fraud Advisory",
+        "url": "https://www.cert-in.org.in/s2cMainServlet?pageid=PUBVLNOTES01",
+        "excerpt": "Report unauthorized UPI transactions immediately.",
+    }
+    replanned_source = {
+        "title": "RBI Ombudsman Portal",
+        "url": "https://cms.rbi.org.in/",
+        "excerpt": "Escalate unresolved bank complaints after 30 days.",
+    }
+
+    def _fake_post(url: str, json: dict, timeout: float, headers: dict | None = None) -> httpx.Response:
+        if url.endswith("/plan"):
+            payload = {
+                "summary": "Immediate containment plan",
+                "actions": [
+                    {
+                        "title": "Freeze compromised account",
+                        "description": "Call bank helpline",
+                        "priority": "urgent",
+                        "position": 1,
+                        "sources": [
+                            trusted_source,
+                            {"title": "Untrusted JS", "url": "javascript:alert(1)", "excerpt": "bad"},
+                            {"title": "", "url": "https://example.com/missing-title"},
+                            "not-a-dict",
+                        ],
+                    },
+                    {
+                        "title": "Record transaction timestamps",
+                        "description": "Keep SMS alerts",
+                        "priority": "high",
+                        "position": 2,
+                        "sources": [],
+                    },
+                ],
+            }
+        else:
+            payload = {
+                "summary": "Escalated recovery plan",
+                "actions": [
+                    {
+                        "title": "File RBI ombudsman complaint",
+                        "description": "Attach bank reference number",
+                        "priority": "high",
+                        "position": 1,
+                        "sources": [replanned_source],
+                    }
+                ],
+            }
+        return httpx.Response(200, json=payload, request=httpx.Request("POST", url))
+
+    monkeypatch.setenv("AI_SERVICE_URL", "https://ai.reclaim.internal")
+    get_settings.cache_clear()
+    monkeypatch.setattr(httpx, "post", _fake_post)
+
+    try:
+        headers = _register_headers(client, "ai-sources@reclaim.app")
+        sit_id = client.post(
+            "/api/v1/situations",
+            headers=headers,
+            json={
+                "title": "UPI debit without consent",
+                "description": "Unauthorized transfer occurred",
+                "category": "financial",
+                "urgency": "critical",
+            },
+        ).json()["id"]
+
+        plan_res = client.post(f"/api/v1/situations/{sit_id}/plan", headers=headers)
+        assert plan_res.status_code == 201
+        plan_actions = plan_res.json()["actions"]
+        assert plan_actions[0]["sources"] == [trusted_source]
+        assert plan_actions[1]["sources"] == []
+
+        get_plan_res = client.get(f"/api/v1/situations/{sit_id}/plan", headers=headers)
+        assert get_plan_res.status_code == 200
+        assert get_plan_res.json()["actions"][0]["sources"] == [trusted_source]
+        assert get_plan_res.json()["actions"][1]["sources"] == []
+
+        # Complete the first action so replan preserves its sources
+        first_action_id = plan_actions[0]["id"]
+        patch_res = client.patch(
+            f"/api/v1/actions/{first_action_id}",
+            headers=headers,
+            json={"status": "completed"},
+        )
+        assert patch_res.status_code == 200
+        assert patch_res.json()["sources"] == [trusted_source]
+
+        replan_res = client.post(
+            f"/api/v1/situations/{sit_id}/replan",
+            headers=headers,
+            json={"reason": "Bank did not respond in 24h"},
+        )
+        assert replan_res.status_code == 201
+        replanned_actions = replan_res.json()["actions"]
+        assert [a["title"] for a in replanned_actions] == [
+            "Freeze compromised account",
+            "File RBI ombudsman complaint",
+        ]
+        assert replanned_actions[0]["sources"] == [trusted_source]
+        assert replanned_actions[1]["sources"] == [replanned_source]
+
+        sit_res = client.get(f"/api/v1/situations/{sit_id}", headers=headers)
+        assert sit_res.status_code == 200
+        assert sit_res.json()["latest_plan"]["actions"][0]["sources"] == [trusted_source]
+        assert sit_res.json()["latest_plan"]["actions"][1]["sources"] == [replanned_source]
+
+        # Manual actions without sources remain backward-compatible with []
+        manual_res = client.post(
+            f"/api/v1/situations/{sit_id}/actions",
+            headers=headers,
+            json={"title": "Save bank complaint receipt", "priority": "medium"},
+        )
+        assert manual_res.status_code == 201
+        assert manual_res.json()["sources"] == []
+    finally:
+        get_settings.cache_clear()

@@ -208,6 +208,10 @@ def generate_ai_plan(
                 priority=spec.priority.strip(),
                 status="pending",
                 position=spec.position if spec.position >= 0 else idx,
+                sources=[
+                    {"title": s.title, "url": s.url, "excerpt": s.excerpt}
+                    for s in spec.sources
+                ],
             )
         )
 
@@ -255,6 +259,7 @@ def replan_with_ai(
                         priority=completed.priority,
                         status="completed",
                         position=position_cursor,
+                        sources=list(completed.sources or []),
                         completed_at=completed.completed_at or utcnow(),
                     )
                 )
@@ -269,6 +274,10 @@ def replan_with_ai(
                 priority=spec.priority.strip(),
                 status="pending",
                 position=position_cursor,
+                sources=[
+                    {"title": s.title, "url": s.url, "excerpt": s.excerpt}
+                    for s in spec.sources
+                ],
             )
         )
         position_cursor += 1

@@ -77,6 +77,7 @@ function mapPlanToActions(plan: RecoveryPlanRead | null): RecoveryActionItem[] {
     completed: action.status === "completed",
     blocked: action.status === "blocked",
     explanation: action.description || undefined,
+    sources: action.sources?.length ? action.sources : undefined,
   }));
 }
 

@@ -81,6 +81,14 @@ class ActionEventRead(BaseModel):
     created_at: datetime
 
 
+class ActionSourceRead(BaseModel):
+    """Validated source citation attached to an action item."""
+
+    title: str
+    url: str
+    excerpt: str = ""
+
+
 class ActionRead(BaseModel):
     """Serialized action item with transition events."""
 
@@ -94,6 +102,7 @@ class ActionRead(BaseModel):
     status: str
     position: int
     blocked_reason: str | None
+    sources: list[ActionSourceRead] = Field(default_factory=list)
     completed_at: datetime | None
     created_at: datetime
     events: list[ActionEventRead] = Field(default_factory=list)
