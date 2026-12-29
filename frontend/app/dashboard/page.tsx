@@ -4,14 +4,12 @@ import React, { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { motion, useReducedMotion } from "motion/react";
 import { useTheme } from "@/components/ThemeProvider";
 import { useLocale } from "@/components/LocaleProvider";
 import { LanguageSelector } from "@/components/voice/LanguageSelector";
 import { EditorialReveal } from "@/components/motion/EditorialReveal";
 import { SparkReflection } from "@/components/spark/SparkReflection";
 import { loadMoodHistory } from "@/lib/emotionalSupport";
-import { blurToFocus, PETERIK_EASE } from "@/lib/motion";
 import type { SparkMood } from "@/lib/sparkMotion";
 import {
   DEV_LAPTOP_CRASH_FIXTURE,
@@ -24,7 +22,6 @@ export default function DashboardPage() {
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
   const { locale, messages } = useLocale();
-  const reducedMotion = useReducedMotion();
 
   const [filter, setFilter] = useState<"active" | "resolved">("active");
   const [plans, setPlans] = useState<RecoveryPlanResponse[]>([]);
