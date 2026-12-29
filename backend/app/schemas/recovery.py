@@ -2,10 +2,21 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 SituationStatus = Literal["active", "resolved", "archived"]
 ActionStatus = Literal["pending", "in_progress", "completed", "blocked", "skipped"]
+
+
+class SourceReference(BaseModel):
+    """RAG citation metadata attached to plans, actions, or follow-up answers."""
+
+    model_config = ConfigDict(extra="allow")
+
+    title: str = Field(min_length=1, max_length=300)
+    url: str | None = Field(default=None, max_length=1000)
+    snippet: str | None = Field(default=None, max_length=4000)
+    source_id: str | None = Field(default=None, max_length=200)
 
 
 class SituationCreate(BaseModel):
@@ -13,8 +24,8 @@ class SituationCreate(BaseModel):
 
     title: str = Field(min_length=1, max_length=200)
     description: str = Field(min_length=3, max_length=5000)
-    category: str = Field(min_length=1, max_length=64)
-    urgency: str = Field(min_length=1, max_length=32)
+    category: str = Field(default="general", min_length=1, max_length=64)
+    urgency: str = Field(default="medium", min_length=1, max_length=32)
 
 
 class SituationUpdate(BaseModel):
@@ -53,9 +64,14 @@ class ActionCreate(BaseModel):
     """Create a manual action item on a situation's checklist."""
 
     title: str = Field(min_length=1, max_length=200)
-    description: str = Field(default="", max_length=2000)
+    description: str = Field(
+        default="",
+        max_length=2000,
+        validation_alias=AliasChoices("description", "explanation"),
+    )
     priority: str = Field(default="medium", min_length=1, max_length=32)
     position: int | None = Field(default=None, ge=0)
+    sources: list[SourceReference] = Field(default_factory=list)
 
 
 class ActionUpdate(BaseModel):
@@ -67,6 +83,7 @@ class ActionUpdate(BaseModel):
     status: ActionStatus | None = None
     position: int | None = Field(default=None, ge=0)
     blocked_reason: str | None = Field(default=None, max_length=1000)
+    sources: list[SourceReference] | None = None
 
 
 class ActionEventRead(BaseModel):
@@ -82,7 +99,7 @@ class ActionEventRead(BaseModel):
 
 
 class ActionRead(BaseModel):
-    """Serialized action item with transition events."""
+    """Serialized action item with transition events and persisted citations."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -95,6 +112,7 @@ class ActionRead(BaseModel):
     position: int
     blocked_reason: str | None
     completed_at: datetime | None
+    sources: list[SourceReference] = Field(default_factory=list)
     created_at: datetime
     events: list[ActionEventRead] = Field(default_factory=list)
 
@@ -113,15 +131,138 @@ class ReplanRequest(BaseModel):
     additional_notes: str | None = Field(default=None, max_length=2000)
 
 
+class PersistPlanActionInput(BaseModel):
+    """Action item supplied in a pre-generated AI plan payload."""
+
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(
+        default="",
+        max_length=2000,
+        validation_alias=AliasChoices("description", "explanation"),
+    )
+    priority: str = Field(default="medium", min_length=1, max_length=32)
+    position: int | None = Field(default=None, ge=0)
+    sources: list[SourceReference] = Field(default_factory=list)
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def _truncate_action_title(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip()[:200]
+        return value
+
+    @field_validator("description", mode="before")
+    @classmethod
+    def _default_description(cls, value: Any) -> str:
+        if value is None:
+            return ""
+        return str(value).strip()[:2000]
+
+    @field_validator("priority", mode="before")
+    @classmethod
+    def _default_priority(cls, value: Any) -> str:
+        if value is None or not str(value).strip():
+            return "medium"
+        return str(value).strip()[:32]
+
+    @field_validator("sources", mode="before")
+    @classmethod
+    def _default_action_sources(cls, value: Any) -> Any:
+        return [] if value is None else value
+
+
+class PersistPlanRequest(BaseModel):
+    """Single-transaction persistence payload for a streamed or pre-generated AI plan."""
+
+    situation_id: uuid.UUID | None = None
+    idempotency_key: str | None = Field(default=None, min_length=1, max_length=128)
+    title: str | None = Field(default=None, max_length=200)
+    description: str = Field(
+        min_length=3,
+        max_length=5000,
+        validation_alias=AliasChoices("description", "situation"),
+    )
+    category: str = Field(default="general", min_length=1, max_length=64)
+    urgency: str = Field(default="medium", min_length=1, max_length=32)
+    plan_title: str | None = Field(default=None, max_length=200)
+    summary: str = Field(default="", max_length=4000)
+    explanation: str | None = Field(default=None, max_length=4000)
+    sources: list[SourceReference] = Field(default_factory=list)
+    actions: list[PersistPlanActionInput] = Field(min_length=1)
+    context: SituationContextUpsert | None = None
+
+    @field_validator("idempotency_key", mode="before")
+    @classmethod
+    def _blank_idempotency_to_none(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        stripped = str(value).strip()
+        return stripped[:128] if stripped else None
+
+    @field_validator("title", "plan_title", mode="before")
+    @classmethod
+    def _truncate_optional_title(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        stripped = str(value).strip()
+        return stripped[:200] if stripped else None
+
+    @field_validator("category", mode="before")
+    @classmethod
+    def _default_category(cls, value: Any) -> str:
+        if value is None or not str(value).strip():
+            return "general"
+        return str(value).strip()[:64]
+
+    @field_validator("urgency", mode="before")
+    @classmethod
+    def _default_urgency(cls, value: Any) -> str:
+        if value is None or not str(value).strip():
+            return "medium"
+        return str(value).strip()[:32]
+
+    @field_validator("summary", mode="before")
+    @classmethod
+    def _default_summary(cls, value: Any) -> str:
+        if value is None:
+            return ""
+        return str(value).strip()[:4000]
+
+    @field_validator("sources", mode="before")
+    @classmethod
+    def _default_plan_sources(cls, value: Any) -> Any:
+        return [] if value is None else value
+
+
+class FollowUpRequest(BaseModel):
+    """Non-mutating follow-up question payload (accepts question or reason alias)."""
+
+    question: str = Field(
+        min_length=1,
+        max_length=2000,
+        validation_alias=AliasChoices("question", "reason"),
+    )
+
+
+class FollowUpResponse(BaseModel):
+    """Non-mutating follow-up answer paired with RAG source citations."""
+
+    answer: str
+    sources: list[SourceReference] = Field(default_factory=list)
+
+
 class RecoveryPlanRead(BaseModel):
-    """Serialized recovery plan with ordered actions."""
+    """Serialized recovery plan with ordered actions and persisted citations."""
 
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
     situation_id: uuid.UUID
     version: int
+    title: str | None = None
     summary: str
+    explanation: str | None = None
+    sources: list[SourceReference] = Field(default_factory=list)
     created_at: datetime
     actions: list[ActionRead] = Field(default_factory=list)
 

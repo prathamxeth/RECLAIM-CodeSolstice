@@ -1,0 +1,93 @@
+{
+  "common": {
+    "appName": "RECLAIM",
+    "getStarted": "Get started",
+    "backToWelcome": "Back to RECLAIM welcome",
+    "newSituation": "New situation",
+    "skipForNow": "Skip for now",
+    "retry": "Retry",
+    "cancel": "Cancel",
+    "submit": "Submit",
+    "offlineTitle": "You are offline",
+    "offlineBody": "Reconnect to continue your recovery plan.",
+    "light": "Light",
+    "dark": "Dark"
+  },
+  "welcome": {
+    "headline": "Things go wrong. You can move forward.",
+    "subheadline": "Understand what happened, find the right next steps, and take back control."
+  },
+  "login": {
+    "signInTitle": "Welcome back.",
+    "registerTitle": "Create your account.",
+    "signInSubtitle": "Sign in to continue your recovery plans.",
+    "registerSubtitle": "Save your recovery progress securely.",
+    "emailLabel": "Email",
+    "passwordLabel": "Password",
+    "nameLabel": "Name (optional)",
+    "signInButton": "Sign in",
+    "registerButton": "Create account",
+    "switchToRegister": "Need an account? Create one",
+    "switchToLogin": "Already have an account? Sign in"
+  },
+  "intake": {
+    "headline": "What went wrong?",
+    "supporting": "Tell us what happened. Let's figure out your next step.",
+    "placeholder": "Describe your situation...",
+    "examples": {
+      "phone": "I lost my phone.",
+      "laptop": "My laptop crashed.",
+      "train": "I missed my train."
+    }
+  },
+  "analysis": {
+    "headline": "Finding your next step.",
+    "supporting": "Breaking your situation into manageable actions.",
+    "understanding": "Understanding what happened…",
+    "retrieving": "Finding relevant guidance…",
+    "grounding": "Connecting the information…",
+    "planning": "Preparing your next steps…",
+    "ready": "Your plan is ready.",
+    "unavailable": "We couldn't finish your plan.",
+    "backToIntake": "Back to situation intake"
+  },
+  "dashboard": {
+    "headline": "Your recovery.",
+    "activeTab": "Active",
+    "resolvedTab": "Resolved",
+    "emptyActive": "No active situations yet.",
+    "emptyResolved": "No resolved situations yet.",
+    "startSituation": "Start a situation",
+    "continueRecovery": "Continue recovery",
+    "reopen": "Reopen",
+    "loadError": "Could not load your plans right now."
+  },
+  "recovery": {
+    "headline": "One step at a time.",
+    "viewFullPlan": "View full plan",
+    "showOneStep": "Show one step at a time",
+    "markResolved": "Mark as resolved",
+    "stillNeedHelp": "Still need help?",
+    "feelingNow": "How are you feeling now?",
+    "feelingSupport": "It's okay if things still feel difficult.",
+    "backToDashboard": "Return to dashboard"
+  },
+  "voice": {
+    "startRecording": "Start voice input",
+    "stopRecording": "Stop recording",
+    "cancelRecording": "Cancel recording",
+    "recordAgain": "Record again",
+    "transcribing": "Transcribing your voice…",
+    "reviewTranscript": "Review transcript",
+    "permissionDenied": "Microphone permission was denied. You can type your situation instead.",
+    "unsupported": "Voice recording is not supported in this browser.",
+    "unavailable": "Voice transcription service is currently unavailable. You can type your situation instead.",
+    "listen": "Listen",
+    "pause": "Pause",
+    "resume": "Resume",
+    "stop": "Stop",
+    "replay": "Replay",
+    "copy": "Copy",
+    "speed": "Speed"
+  }
+}

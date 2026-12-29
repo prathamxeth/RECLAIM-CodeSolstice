@@ -1,5 +1,6 @@
 import logging
 import uuid
+from typing import Any
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -15,12 +16,15 @@ from app.schemas.recovery import (
     CheckInCreate,
     DashboardResponse,
     DashboardSituationProgress,
+    FollowUpResponse,
+    PersistPlanRequest,
     RecoveryPlanRead,
     ReplanRequest,
     SituationContextUpsert,
     SituationCreate,
     SituationDetail,
     SituationUpdate,
+    SourceReference,
 )
 from app.services.ai_service import RecoveryAIService
 
@@ -182,8 +186,15 @@ def generate_ai_plan(
     ai_service: RecoveryAIService,
     additional_notes: str | None = None,
 ) -> RecoveryPlanRead:
-    """Invoke the AI/RAG service to generate and persist a recovery plan."""
+    """Invoke the AI/RAG service to generate and persist a recovery plan atomically."""
     situation = get_owned_situation(db, user, situation_id)
+    existing_ai_plan = next(
+        (p for p in situation.plans if p.summary != "Manual recovery checklist"),
+        None,
+    )
+    if existing_ai_plan is not None:
+        return get_latest_plan(db, user, situation.id)
+
     generated = ai_service.generate_plan(
         situation=situation,
         context=situation.context,
@@ -191,27 +202,36 @@ def generate_ai_plan(
     )
 
     next_version = max((p.version for p in situation.plans), default=0) + 1
-    plan = RecoveryPlan(
-        situation_id=situation.id,
-        version=next_version,
-        summary=generated.summary.strip(),
-    )
-    db.add(plan)
-    db.flush()
-
-    for idx, spec in enumerate(generated.actions):
-        db.add(
-            Action(
-                plan_id=plan.id,
-                title=spec.title.strip(),
-                description=spec.description.strip(),
-                priority=spec.priority.strip(),
-                status="pending",
-                position=spec.position if spec.position >= 0 else idx,
-            )
+    try:
+        plan = RecoveryPlan(
+            situation_id=situation.id,
+            version=next_version,
+            title=generated.title,
+            summary=generated.summary.strip(),
+            explanation=generated.explanation,
+            sources=list(generated.sources),
         )
+        db.add(plan)
+        db.flush()
 
-    db.commit()
+        for idx, spec in enumerate(generated.actions):
+            db.add(
+                Action(
+                    plan_id=plan.id,
+                    title=spec.title.strip(),
+                    description=spec.description.strip(),
+                    priority=spec.priority.strip(),
+                    status="pending",
+                    position=spec.position if spec.position >= 0 else idx,
+                    sources=list(spec.sources),
+                )
+            )
+
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
     return get_latest_plan(db, user, situation.id)
 
 
@@ -235,46 +255,247 @@ def replan_with_ai(
     )
 
     next_version = max((p.version for p in situation.plans), default=0) + 1
-    new_plan = RecoveryPlan(
-        situation_id=situation.id,
-        version=next_version,
-        summary=generated.summary.strip(),
-    )
-    db.add(new_plan)
-    db.flush()
-
-    position_cursor = 0
-    if current_plan is not None:
-        for completed in current_plan.actions:
-            if completed.status == "completed":
-                db.add(
-                    Action(
-                        plan_id=new_plan.id,
-                        title=completed.title,
-                        description=completed.description,
-                        priority=completed.priority,
-                        status="completed",
-                        position=position_cursor,
-                        completed_at=completed.completed_at or utcnow(),
-                    )
-                )
-                position_cursor += 1
-
-    for spec in generated.actions:
-        db.add(
-            Action(
-                plan_id=new_plan.id,
-                title=spec.title.strip(),
-                description=spec.description.strip(),
-                priority=spec.priority.strip(),
-                status="pending",
-                position=position_cursor,
-            )
+    try:
+        new_plan = RecoveryPlan(
+            situation_id=situation.id,
+            version=next_version,
+            title=generated.title,
+            summary=generated.summary.strip(),
+            explanation=generated.explanation,
+            sources=list(generated.sources),
         )
-        position_cursor += 1
+        db.add(new_plan)
+        db.flush()
 
-    db.commit()
+        position_cursor = 0
+        if current_plan is not None:
+            for completed in current_plan.actions:
+                if completed.status == "completed":
+                    db.add(
+                        Action(
+                            plan_id=new_plan.id,
+                            title=completed.title,
+                            description=completed.description,
+                            priority=completed.priority,
+                            status="completed",
+                            position=position_cursor,
+                            completed_at=completed.completed_at or utcnow(),
+                            sources=list(completed.sources),
+                        )
+                    )
+                    position_cursor += 1
+
+        for spec in generated.actions:
+            db.add(
+                Action(
+                    plan_id=new_plan.id,
+                    title=spec.title.strip(),
+                    description=spec.description.strip(),
+                    priority=spec.priority.strip(),
+                    status="pending",
+                    position=position_cursor,
+                    sources=list(spec.sources),
+                )
+            )
+            position_cursor += 1
+
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
     return get_latest_plan(db, user, situation.id)
+
+
+def ask_follow_up(
+    db: Session,
+    user: User,
+    situation_id: uuid.UUID,
+    question: str,
+    ai_service: RecoveryAIService,
+) -> FollowUpResponse:
+    """Answer a follow-up question via AI/RAG without mutating plans or actions."""
+    situation = get_owned_situation(db, user, situation_id)
+    latest_plan = _get_latest_plan_entity(situation)
+    result = ai_service.follow_up(
+        situation=situation,
+        context=situation.context,
+        latest_plan=latest_plan,
+        question=question.strip(),
+    )
+    return FollowUpResponse(
+        answer=result.answer,
+        sources=[SourceReference.model_validate(item) for item in result.sources],
+    )
+
+
+def _find_idempotent_situation(
+    db: Session,
+    user: User,
+    idempotency_key: str,
+) -> Situation | None:
+    stmt = (
+        select(Situation)
+        .join(SituationContext, SituationContext.situation_id == Situation.id)
+        .where(Situation.user_id == user.id)
+        .options(
+            selectinload(Situation.context),
+            selectinload(Situation.plans)
+            .selectinload(RecoveryPlan.actions)
+            .selectinload(Action.events),
+            selectinload(Situation.check_ins),
+        )
+    )
+    for existing in db.scalars(stmt).all():
+        answers = existing.context.clarification_answers if existing.context else {}
+        if answers.get("_idempotency_key") == idempotency_key:
+            return existing
+        if idempotency_key in answers.get("_plan_idempotency_keys", []):
+            return existing
+    return None
+
+
+def _aggregate_action_source_dicts(action_inputs: list[Any]) -> list[dict[str, Any]]:
+    aggregated: list[dict[str, Any]] = []
+    seen: set[tuple[str | None, str | None, str]] = set()
+    for action in action_inputs:
+        for src in action.sources:
+            src_dict = src.model_dump(exclude_none=True)
+            key = (src_dict.get("source_id"), src_dict.get("url"), src_dict["title"])
+            if key not in seen:
+                seen.add(key)
+                aggregated.append(src_dict)
+    return aggregated
+
+
+def persist_streamed_plan(
+    db: Session,
+    user: User,
+    payload: PersistPlanRequest,
+) -> SituationDetail:
+    """Persist situation, context, plan, and all actions in one atomic DB transaction."""
+    clean_key = payload.idempotency_key.strip() if payload.idempotency_key else None
+    if clean_key and payload.situation_id is None:
+        existing = _find_idempotent_situation(db, user, clean_key)
+        if existing is not None:
+            return serialize_situation_detail(existing)
+
+    plan_title = (payload.plan_title or payload.title or "").strip() or None
+    sit_title = (
+        (payload.title or payload.plan_title or payload.description.strip()[:80]).strip()
+    )
+    summary = payload.summary.strip() or plan_title or sit_title
+    explanation = payload.explanation.strip() if payload.explanation else None
+    plan_sources = (
+        [src.model_dump(exclude_none=True) for src in payload.sources]
+        if payload.sources
+        else _aggregate_action_source_dicts(payload.actions)
+    )
+
+    if payload.situation_id is not None:
+        situation = get_owned_situation(db, user, payload.situation_id)
+        if clean_key:
+            ctx_answers = situation.context.clarification_answers if situation.context else {}
+            if (
+                ctx_answers.get("_idempotency_key") == clean_key
+                or clean_key in ctx_answers.get("_plan_idempotency_keys", [])
+            ):
+                return serialize_situation_detail(situation)
+
+    try:
+        if payload.situation_id is None:
+            situation = Situation(
+                user_id=user.id,
+                title=sit_title,
+                description=payload.description.strip(),
+                category=payload.category.strip(),
+                urgency=payload.urgency.strip(),
+                status="active",
+            )
+            db.add(situation)
+            db.flush()
+
+            ctx_answers = dict(payload.context.clarification_answers) if payload.context else {}
+            if clean_key:
+                ctx_answers["_idempotency_key"] = clean_key
+
+            db.add(
+                SituationContext(
+                    situation_id=situation.id,
+                    available_resources=payload.context.available_resources if payload.context else [],
+                    constraints=payload.context.constraints if payload.context else [],
+                    clarification_answers=ctx_answers,
+                    deadline=payload.context.deadline if payload.context else None,
+                )
+            )
+            next_version = 1
+        else:
+            if clean_key or payload.context is not None:
+                if situation.context is None:
+                    ctx_answers = (
+                        dict(payload.context.clarification_answers) if payload.context else {}
+                    )
+                    if clean_key:
+                        ctx_answers["_plan_idempotency_keys"] = [clean_key]
+                    db.add(
+                        SituationContext(
+                            situation_id=situation.id,
+                            available_resources=(
+                                payload.context.available_resources if payload.context else []
+                            ),
+                            constraints=payload.context.constraints if payload.context else [],
+                            clarification_answers=ctx_answers,
+                            deadline=payload.context.deadline if payload.context else None,
+                        )
+                    )
+                else:
+                    merged_answers = dict(situation.context.clarification_answers)
+                    if payload.context is not None:
+                        merged_answers.update(payload.context.clarification_answers)
+                        situation.context.available_resources = payload.context.available_resources
+                        situation.context.constraints = payload.context.constraints
+                        situation.context.deadline = payload.context.deadline
+                    if clean_key:
+                        keys = list(merged_answers.get("_plan_idempotency_keys", []))
+                        if clean_key not in keys:
+                            keys.append(clean_key)
+                        merged_answers["_plan_idempotency_keys"] = keys
+                    situation.context.clarification_answers = merged_answers
+
+            next_version = max((p.version for p in situation.plans), default=0) + 1
+
+        plan = RecoveryPlan(
+            situation_id=situation.id,
+            version=next_version,
+            title=plan_title,
+            summary=summary,
+            explanation=explanation,
+            sources=plan_sources,
+        )
+        db.add(plan)
+        db.flush()
+
+        for idx, item in enumerate(payload.actions):
+            pos = item.position if item.position is not None else idx
+            db.add(
+                Action(
+                    plan_id=plan.id,
+                    title=item.title.strip(),
+                    description=item.description.strip(),
+                    priority=item.priority.strip(),
+                    status="pending",
+                    position=pos,
+                    sources=[src.model_dump(exclude_none=True) for src in item.sources],
+                )
+            )
+
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    logger.info("Atomically persisted plan v%s for situation id=%s", next_version, situation.id)
+    return serialize_situation_detail(get_owned_situation(db, user, situation.id))
 
 
 def create_manual_action(
@@ -305,6 +526,7 @@ def create_manual_action(
         priority=payload.priority.strip(),
         status="pending",
         position=payload.position if payload.position is not None else next_pos,
+        sources=[src.model_dump(exclude_none=True) for src in payload.sources],
     )
     db.add(action)
     db.commit()
@@ -369,6 +591,8 @@ def update_action(
 
     if payload.blocked_reason is not None:
         action.blocked_reason = payload.blocked_reason.strip() or None
+    if payload.sources is not None:
+        action.sources = [src.model_dump(exclude_none=True) for src in payload.sources]
 
     db.commit()
     refreshed = _get_owned_action(db, user, action.id)

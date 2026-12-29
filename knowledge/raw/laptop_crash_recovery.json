@@ -1,0 +1,18 @@
+[
+  {
+    "scenario": "laptop-crash",
+    "source_title": "Recovering Unsaved Documents and Cloud Version History",
+    "publisher": "Microsoft & Google Workspace Documentation",
+    "source_url": "https://support.google.com/docs/answer/190843",
+    "retrieved_at": "2026-12-29",
+    "content": "Check Google Drive, OneDrive, or GitHub from another device (phone or campus/office computer) to access auto-saved cloud version history before attempting invasive local disk repairs."
+  },
+  {
+    "scenario": "laptop-crash",
+    "source_title": "Academic & Workplace Deadline Communication",
+    "publisher": "Standard University Academic Integrity Guidance",
+    "source_url": "https://www.ugc.gov.in/",
+    "retrieved_at": "2026-12-29",
+    "content": "If a hardware failure threatens an imminent deadline, email your instructor or manager immediately with timestamped evidence of your cloud drafts or error screen and request a short grace window."
+  }
+]

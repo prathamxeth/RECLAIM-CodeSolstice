@@ -16,6 +16,10 @@ from app.schemas.recovery import (
     CheckInRead,
     DashboardResponse,
     DashboardSituationProgress,
+    FollowUpRequest,
+    FollowUpResponse,
+    PersistPlanActionInput,
+    PersistPlanRequest,
     PlanGenerateRequest,
     RecoveryPlanRead,
     ReplanRequest,
@@ -25,6 +29,11 @@ from app.schemas.recovery import (
     SituationDetail,
     SituationSummary,
     SituationUpdate,
+    SourceReference,
+)
+from app.schemas.voice import (
+    VoiceSynthesizeRequest,
+    VoiceTranscribeResponse,
 )
 
 __all__ = [
@@ -37,7 +46,11 @@ __all__ = [
     "CheckInRead",
     "DashboardResponse",
     "DashboardSituationProgress",
+    "FollowUpRequest",
+    "FollowUpResponse",
     "LogoutRequest",
+    "PersistPlanActionInput",
+    "PersistPlanRequest",
     "PlanGenerateRequest",
     "RecoveryPlanRead",
     "RefreshTokenRequest",
@@ -48,8 +61,11 @@ __all__ = [
     "SituationDetail",
     "SituationSummary",
     "SituationUpdate",
+    "SourceReference",
     "UserLogin",
     "UserRead",
     "UserRegister",
     "UserUpdate",
+    "VoiceSynthesizeRequest",
+    "VoiceTranscribeResponse",
 ]

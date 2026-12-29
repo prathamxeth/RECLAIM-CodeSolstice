@@ -10,7 +10,7 @@
 - **Ayush:** APIs, external services and supporting integrations.
 
 ## Tech Stack
-- **Frontend:** Next.js (App Router), TypeScript, Tailwind CSS, ESLint, Prettier, PWA-ready architecture
+- **Frontend:** Next.js (App Router), React, TypeScript (strict), Tailwind CSS, Motion for React, ESLint, Prettier, PWA
 - **Backend:** Python 3.12, FastAPI, Pydantic, SQLAlchemy, Alembic, Uvicorn, Pytest
 - **Database & AI:** PostgreSQL, pgvector, provider-independent LLM API architecture, modular RAG structure
 
