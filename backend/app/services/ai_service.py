@@ -1,14 +1,14 @@
 """AI/RAG service boundary and HTTP adapter contract.
 
-Upstream HTTP Contract (configured via ``AI_SERVICE_URL``):
+Verified Upstream HTTP Contract (``https://reclaim-codesolstice-bx5l.onrender.com/openapi.json``):
 - ``POST {AI_SERVICE_URL}/plan``
-  - Headers: ``Content-Type: application/json`` and optional
-    ``Authorization: Bearer <AI_SERVICE_API_KEY>`` when ``AI_SERVICE_API_KEY`` is set.
+  - Headers: ``Content-Type: application/json`` and, when ``AI_SERVICE_API_KEY`` is set,
+    both ``Authorization: Bearer <AI_SERVICE_API_KEY>`` and ``X-Api-Key: <AI_SERVICE_API_KEY>``.
   - Timeout: ``AI_SERVICE_TIMEOUT_SECONDS`` (default ``20.0`` seconds).
-  - Request JSON::
+  - Request JSON (``PlanAdapterRequest``)::
 
       {
-        "situation": {"id": "...", "title": "...", "description": "...", "category": "...", "urgency": "..."},
+        "situation": "string (1..4000 chars)",
         "context": {
           "available_resources": [...],
           "constraints": [...],
@@ -21,33 +21,39 @@ Upstream HTTP Contract (configured via ``AI_SERVICE_URL``):
   - Response JSON (200 OK)::
 
       {
-        "summary": "Non-diagnostic recovery plan overview",
+        "title": "Non-diagnostic plan title",
+        "summary": "Brief recovery plan summary",
+        "explanation": "Optional plan-level rationale",
         "sources": [
-          {"title": "...", "url": "...", "snippet": "...", "source_id": "..."}
+          {"id": "...", "source_id": "...", "title": "...", "url": "...", "excerpt": "...", "snippet": "..."}
         ],
         "actions": [
           {
+            "id": "1",
             "title": "...",
-            "description": "...",
-            "priority": "high|medium|low",
+            "completed": false,
+            "explanation": "Action rationale mapped to backend description when description is absent",
+            "description": "Optional explicit description",
+            "priority": "Optional high|medium|low (defaults to medium)",
             "position": 0,
-            "sources": [{"title": "...", "url": "...", "snippet": "...", "source_id": "..."}]
+            "sources": [{"id": "...", "source_id": "...", "title": "...", "url": "...", "excerpt": "...", "snippet": "..."}]
           }
         ]
       }
 
 - ``POST {AI_SERVICE_URL}/replan``
   - Same headers, timeout, and response JSON as ``/plan``.
-  - Request JSON adds ``completed_actions``, ``reason``, and ``new_constraints``.
+  - Request JSON (``ReplanAdapterRequest``) adds ``completed_actions`` (``list[str]``),
+    ``reason`` (``str | null``), and ``new_constraints`` (``str | null``).
 
 - ``POST {AI_SERVICE_URL}/follow-up``
   - Same headers and timeout as ``/plan``.
-  - Request JSON::
+  - Request JSON (``FollowUpAdapterRequest``)::
 
       {
-        "situation": {"id": "...", "title": "...", "description": "...", "category": "...", "urgency": "..."},
+        "situation": "string (1..4000 chars)",
         "context": {...},
-        "question": "Follow-up question from user",
+        "question": "Follow-up question from user (1..2000 chars)",
         "latest_plan": {"id": "...", "version": 1, "summary": "...", "actions": [...]}
       }
 
@@ -56,7 +62,7 @@ Upstream HTTP Contract (configured via ``AI_SERVICE_URL``):
       {
         "answer": "Direct non-mutating guidance response",
         "sources": [
-          {"title": "...", "url": "...", "snippet": "...", "source_id": "..."}
+          {"id": "...", "source_id": "...", "title": "...", "url": "...", "excerpt": "...", "snippet": "..."}
         ]
       }
 
@@ -103,6 +109,8 @@ class AIPlanOutput:
 
     summary: str
     actions: list[AIPlannedAction]
+    title: str | None = None
+    explanation: str | None = None
     sources: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -199,10 +207,26 @@ def _normalize_sources(raw_sources: Any) -> list[dict[str, Any]]:
             entry["url"] = str(item["url"]).strip() or None
         if item.get("snippet") is not None:
             entry["snippet"] = str(item["snippet"]).strip() or None
+        if item.get("excerpt") is not None and not entry.get("snippet"):
+            entry["snippet"] = str(item["excerpt"]).strip() or None
         if item.get("source_id") is not None:
             entry["source_id"] = str(item["source_id"]).strip() or None
+        elif item.get("id") is not None:
+            entry["source_id"] = str(item["id"]).strip() or None
         normalized.append(entry)
     return normalized
+
+
+def _aggregate_action_sources(actions: list[AIPlannedAction]) -> list[dict[str, Any]]:
+    aggregated: list[dict[str, Any]] = []
+    seen: set[tuple[str | None, str | None, str]] = set()
+    for action in actions:
+        for src in action.sources:
+            key = (src.get("source_id"), src.get("url"), src["title"])
+            if key not in seen:
+                seen.add(key)
+                aggregated.append(src)
+    return aggregated
 
 
 class RemoteHTTPAIService:
@@ -222,16 +246,17 @@ class RemoteHTTPAIService:
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
+            headers["X-Api-Key"] = self.api_key
         return headers
 
-    def _serialize_situation(self, situation: Situation) -> dict[str, Any]:
-        return {
-            "id": str(situation.id),
-            "title": situation.title,
-            "description": situation.description,
-            "category": situation.category,
-            "urgency": situation.urgency,
-        }
+    def _format_situation_text(self, situation: Situation, max_len: int = 1800) -> str:
+        title = situation.title.strip()
+        description = situation.description.strip()
+        if title and title.lower() not in description.lower():
+            combined = f"{title}: {description}"
+        else:
+            combined = description or title
+        return combined[:max_len].strip()
 
     def _serialize_context(self, context: SituationContext | None) -> dict[str, Any] | None:
         if context is None:
@@ -249,7 +274,9 @@ class RemoteHTTPAIService:
         return {
             "id": str(plan.id),
             "version": plan.version,
+            "title": plan.title,
             "summary": plan.summary,
+            "explanation": plan.explanation,
             "sources": plan.sources,
             "actions": [
                 {
@@ -284,26 +311,47 @@ class RemoteHTTPAIService:
 
     def _post_plan(self, path: str, payload: dict[str, Any]) -> AIPlanOutput:
         data = self._raw_post(path, payload)
-        summary = str(data.get("summary") or "").strip()
+        title = str(data.get("title") or "").strip() or None
+        raw_summary = str(data.get("summary") or "").strip()
+        explanation = str(data.get("explanation") or "").strip() or None
         raw_actions = data.get("actions")
-        if not summary or not isinstance(raw_actions, list):
+        if not isinstance(raw_actions, list):
             raise AIServiceUnavailableError("AI service returned an invalid plan payload.")
 
-        plan_sources = _normalize_sources(data.get("sources"))
         actions: list[AIPlannedAction] = []
         for idx, item in enumerate(raw_actions):
             if not isinstance(item, dict) or not str(item.get("title") or "").strip():
                 continue
+            raw_pos = item.get("position")
+            position = int(raw_pos) if isinstance(raw_pos, int) and raw_pos >= 0 else idx
             actions.append(
                 AIPlannedAction(
                     title=str(item["title"]).strip(),
-                    description=str(item.get("description") or "").strip(),
+                    description=str(
+                        item.get("description") or item.get("explanation") or ""
+                    ).strip(),
                     priority=str(item.get("priority") or "medium").strip(),
-                    position=int(item.get("position", idx)),
+                    position=position,
                     sources=_normalize_sources(item.get("sources")),
                 )
             )
-        return AIPlanOutput(summary=summary, actions=actions, sources=plan_sources)
+
+        summary = raw_summary or title or ""
+        if not summary or not actions:
+            raise AIServiceUnavailableError("AI service returned an incomplete plan payload.")
+
+        plan_sources = (
+            _normalize_sources(data.get("sources"))
+            if data.get("sources") is not None
+            else _aggregate_action_sources(actions)
+        )
+        return AIPlanOutput(
+            title=title,
+            summary=summary,
+            explanation=explanation,
+            actions=actions,
+            sources=plan_sources,
+        )
 
     def generate_plan(
         self,
@@ -311,12 +359,14 @@ class RemoteHTTPAIService:
         context: SituationContext | None,
         additional_notes: str | None = None,
     ) -> AIPlanOutput:
+        notes = additional_notes.strip()[:300] if additional_notes else None
+        max_sit = 1950 - (len(notes) + 10 if notes else 0)
         return self._post_plan(
             "/plan",
             {
-                "situation": self._serialize_situation(situation),
+                "situation": self._format_situation_text(situation, max_len=max(200, max_sit)),
                 "context": self._serialize_context(context),
-                "additional_notes": additional_notes,
+                "additional_notes": notes,
             },
         )
 
@@ -330,28 +380,26 @@ class RemoteHTTPAIService:
         additional_notes: str | None = None,
     ) -> AIPlanOutput:
         completed_actions = (
-            [
-                {
-                    "title": a.title,
-                    "description": a.description,
-                    "priority": a.priority,
-                    "sources": a.sources,
-                }
-                for a in current_plan.actions
-                if a.status == "completed"
-            ]
+            [a.title for a in current_plan.actions if a.status == "completed"]
             if current_plan is not None
             else []
         )
+        if isinstance(new_constraints, list):
+            constraints_str = ", ".join(
+                str(item).strip() for item in new_constraints if str(item).strip()
+            )
+        else:
+            constraints_str = str(new_constraints).strip() if new_constraints else ""
+
         return self._post_plan(
             "/replan",
             {
-                "situation": self._serialize_situation(situation),
+                "situation": self._format_situation_text(situation, max_len=1000),
                 "context": self._serialize_context(context),
                 "completed_actions": completed_actions,
-                "reason": reason,
-                "new_constraints": new_constraints,
-                "additional_notes": additional_notes,
+                "reason": reason.strip()[:400] or None,
+                "new_constraints": constraints_str[:400] or None,
+                "additional_notes": additional_notes.strip()[:300] if additional_notes else None,
             },
         )
 
@@ -365,7 +413,7 @@ class RemoteHTTPAIService:
         data = self._raw_post(
             "/follow-up",
             {
-                "situation": self._serialize_situation(situation),
+                "situation": self._format_situation_text(situation, max_len=3800),
                 "context": self._serialize_context(context),
                 "question": question,
                 "latest_plan": self._serialize_latest_plan(latest_plan),

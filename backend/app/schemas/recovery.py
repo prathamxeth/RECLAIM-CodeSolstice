@@ -64,7 +64,11 @@ class ActionCreate(BaseModel):
     """Create a manual action item on a situation's checklist."""
 
     title: str = Field(min_length=1, max_length=200)
-    description: str = Field(default="", max_length=2000)
+    description: str = Field(
+        default="",
+        max_length=2000,
+        validation_alias=AliasChoices("description", "explanation"),
+    )
     priority: str = Field(default="medium", min_length=1, max_length=32)
     position: int | None = Field(default=None, ge=0)
     sources: list[SourceReference] = Field(default_factory=list)
@@ -152,7 +156,9 @@ class RecoveryPlanRead(BaseModel):
     id: uuid.UUID
     situation_id: uuid.UUID
     version: int
+    title: str | None = None
     summary: str
+    explanation: str | None = None
     sources: list[SourceReference] = Field(default_factory=list)
     created_at: datetime
     actions: list[ActionRead] = Field(default_factory=list)

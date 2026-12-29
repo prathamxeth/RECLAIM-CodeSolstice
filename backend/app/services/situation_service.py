@@ -184,8 +184,15 @@ def generate_ai_plan(
     ai_service: RecoveryAIService,
     additional_notes: str | None = None,
 ) -> RecoveryPlanRead:
-    """Invoke the AI/RAG service to generate and persist a recovery plan."""
+    """Invoke the AI/RAG service to generate and persist a recovery plan atomically."""
     situation = get_owned_situation(db, user, situation_id)
+    existing_ai_plan = next(
+        (p for p in situation.plans if p.summary != "Manual recovery checklist"),
+        None,
+    )
+    if existing_ai_plan is not None:
+        return get_latest_plan(db, user, situation.id)
+
     generated = ai_service.generate_plan(
         situation=situation,
         context=situation.context,
@@ -193,29 +200,36 @@ def generate_ai_plan(
     )
 
     next_version = max((p.version for p in situation.plans), default=0) + 1
-    plan = RecoveryPlan(
-        situation_id=situation.id,
-        version=next_version,
-        summary=generated.summary.strip(),
-        sources=list(generated.sources),
-    )
-    db.add(plan)
-    db.flush()
-
-    for idx, spec in enumerate(generated.actions):
-        db.add(
-            Action(
-                plan_id=plan.id,
-                title=spec.title.strip(),
-                description=spec.description.strip(),
-                priority=spec.priority.strip(),
-                status="pending",
-                position=spec.position if spec.position >= 0 else idx,
-                sources=list(spec.sources),
-            )
+    try:
+        plan = RecoveryPlan(
+            situation_id=situation.id,
+            version=next_version,
+            title=generated.title,
+            summary=generated.summary.strip(),
+            explanation=generated.explanation,
+            sources=list(generated.sources),
         )
+        db.add(plan)
+        db.flush()
 
-    db.commit()
+        for idx, spec in enumerate(generated.actions):
+            db.add(
+                Action(
+                    plan_id=plan.id,
+                    title=spec.title.strip(),
+                    description=spec.description.strip(),
+                    priority=spec.priority.strip(),
+                    status="pending",
+                    position=spec.position if spec.position >= 0 else idx,
+                    sources=list(spec.sources),
+                )
+            )
+
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
     return get_latest_plan(db, user, situation.id)
 
 
@@ -239,48 +253,55 @@ def replan_with_ai(
     )
 
     next_version = max((p.version for p in situation.plans), default=0) + 1
-    new_plan = RecoveryPlan(
-        situation_id=situation.id,
-        version=next_version,
-        summary=generated.summary.strip(),
-        sources=list(generated.sources),
-    )
-    db.add(new_plan)
-    db.flush()
-
-    position_cursor = 0
-    if current_plan is not None:
-        for completed in current_plan.actions:
-            if completed.status == "completed":
-                db.add(
-                    Action(
-                        plan_id=new_plan.id,
-                        title=completed.title,
-                        description=completed.description,
-                        priority=completed.priority,
-                        status="completed",
-                        position=position_cursor,
-                        completed_at=completed.completed_at or utcnow(),
-                        sources=list(completed.sources),
-                    )
-                )
-                position_cursor += 1
-
-    for spec in generated.actions:
-        db.add(
-            Action(
-                plan_id=new_plan.id,
-                title=spec.title.strip(),
-                description=spec.description.strip(),
-                priority=spec.priority.strip(),
-                status="pending",
-                position=position_cursor,
-                sources=list(spec.sources),
-            )
+    try:
+        new_plan = RecoveryPlan(
+            situation_id=situation.id,
+            version=next_version,
+            title=generated.title,
+            summary=generated.summary.strip(),
+            explanation=generated.explanation,
+            sources=list(generated.sources),
         )
-        position_cursor += 1
+        db.add(new_plan)
+        db.flush()
 
-    db.commit()
+        position_cursor = 0
+        if current_plan is not None:
+            for completed in current_plan.actions:
+                if completed.status == "completed":
+                    db.add(
+                        Action(
+                            plan_id=new_plan.id,
+                            title=completed.title,
+                            description=completed.description,
+                            priority=completed.priority,
+                            status="completed",
+                            position=position_cursor,
+                            completed_at=completed.completed_at or utcnow(),
+                            sources=list(completed.sources),
+                        )
+                    )
+                    position_cursor += 1
+
+        for spec in generated.actions:
+            db.add(
+                Action(
+                    plan_id=new_plan.id,
+                    title=spec.title.strip(),
+                    description=spec.description.strip(),
+                    priority=spec.priority.strip(),
+                    status="pending",
+                    position=position_cursor,
+                    sources=list(spec.sources),
+                )
+            )
+            position_cursor += 1
+
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
     return get_latest_plan(db, user, situation.id)
 
 
