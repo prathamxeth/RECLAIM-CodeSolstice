@@ -131,6 +131,37 @@ class ReplanRequest(BaseModel):
     additional_notes: str | None = Field(default=None, max_length=2000)
 
 
+class PersistPlanActionInput(BaseModel):
+    """Action item supplied in a pre-generated AI plan payload."""
+
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(
+        default="",
+        max_length=2000,
+        validation_alias=AliasChoices("description", "explanation"),
+    )
+    priority: str = Field(default="medium", min_length=1, max_length=32)
+    position: int | None = Field(default=None, ge=0)
+    sources: list[SourceReference] = Field(default_factory=list)
+
+
+class PersistPlanRequest(BaseModel):
+    """Single-transaction persistence payload for a streamed or pre-generated AI plan."""
+
+    situation_id: uuid.UUID | None = None
+    idempotency_key: str | None = Field(default=None, min_length=1, max_length=128)
+    title: str | None = Field(default=None, max_length=200)
+    description: str = Field(min_length=3, max_length=5000)
+    category: str = Field(default="general", min_length=1, max_length=64)
+    urgency: str = Field(default="medium", min_length=1, max_length=32)
+    plan_title: str | None = Field(default=None, max_length=200)
+    summary: str = Field(default="", max_length=4000)
+    explanation: str | None = Field(default=None, max_length=4000)
+    sources: list[SourceReference] = Field(default_factory=list)
+    actions: list[PersistPlanActionInput] = Field(min_length=1)
+    context: SituationContextUpsert | None = None
+
+
 class FollowUpRequest(BaseModel):
     """Non-mutating follow-up question payload (accepts question or reason alias)."""
 

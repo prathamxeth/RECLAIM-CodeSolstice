@@ -66,3 +66,8 @@
 - Verified live Render deployment (`/health` `ok`, `/openapi.json` `16` paths) and confirmed linear Alembic chain `d45cbc638d53 -> 517dbfaf4d9f -> f1874f62662f` without `9a1f2c3d4e5b`.
 - Verified `recovery_plans.sources` and `actions.sources` (`jsonb`, `NOT NULL`, `'[]'::jsonb`) in local `reclaim_db`; verified live Render auth rotation, `/follow-up` non-mutation, cross-user `404` isolation, and synthetic user cleanup (`204`).
 - Confirmed Render `/plan` and `/follow-up` fail closed (`503 ai_service_unavailable`) until matching `AI_SERVICE_API_KEY` is synced on Render; ran `pytest -v` (`20 passed`).
+
+## 2026-12-29 — Phase 09C Audit & Atomic `persist-plan` Endpoint (`feature/backend` — Sumit)
+- Audited `origin/feature/ai-rag` (`23e7f33`, `frontend/app/api/ai/stream/route.ts`) against `feature/backend` models and services.
+- Implemented `POST /api/v1/situations/persist-plan` (`PersistPlanRequest`, `persist_streamed_plan`) to atomically persist `situations`, `situation_context`, `recovery_plans` (`version`, `title`, `summary`, `explanation`, `sources`), and `actions` (`priority`, `position`, `sources`) in a single transaction with `db.rollback()` and `idempotency_key` support (zero new migrations).
+- Added `backend/tests/test_persist_plan.py` and verified `23/23` Pytest tests passing.

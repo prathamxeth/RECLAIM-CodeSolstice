@@ -1,5 +1,6 @@
 import logging
 import uuid
+from typing import Any
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -16,6 +17,7 @@ from app.schemas.recovery import (
     DashboardResponse,
     DashboardSituationProgress,
     FollowUpResponse,
+    PersistPlanRequest,
     RecoveryPlanRead,
     ReplanRequest,
     SituationContextUpsert,
@@ -325,6 +327,175 @@ def ask_follow_up(
         answer=result.answer,
         sources=[SourceReference.model_validate(item) for item in result.sources],
     )
+
+
+def _find_idempotent_situation(
+    db: Session,
+    user: User,
+    idempotency_key: str,
+) -> Situation | None:
+    stmt = (
+        select(Situation)
+        .join(SituationContext, SituationContext.situation_id == Situation.id)
+        .where(Situation.user_id == user.id)
+        .options(
+            selectinload(Situation.context),
+            selectinload(Situation.plans)
+            .selectinload(RecoveryPlan.actions)
+            .selectinload(Action.events),
+            selectinload(Situation.check_ins),
+        )
+    )
+    for existing in db.scalars(stmt).all():
+        answers = existing.context.clarification_answers if existing.context else {}
+        if answers.get("_idempotency_key") == idempotency_key:
+            return existing
+        if idempotency_key in answers.get("_plan_idempotency_keys", []):
+            return existing
+    return None
+
+
+def _aggregate_action_source_dicts(action_inputs: list[Any]) -> list[dict[str, Any]]:
+    aggregated: list[dict[str, Any]] = []
+    seen: set[tuple[str | None, str | None, str]] = set()
+    for action in action_inputs:
+        for src in action.sources:
+            src_dict = src.model_dump(exclude_none=True)
+            key = (src_dict.get("source_id"), src_dict.get("url"), src_dict["title"])
+            if key not in seen:
+                seen.add(key)
+                aggregated.append(src_dict)
+    return aggregated
+
+
+def persist_streamed_plan(
+    db: Session,
+    user: User,
+    payload: PersistPlanRequest,
+) -> SituationDetail:
+    """Persist situation, context, plan, and all actions in one atomic DB transaction."""
+    clean_key = payload.idempotency_key.strip() if payload.idempotency_key else None
+    if clean_key and payload.situation_id is None:
+        existing = _find_idempotent_situation(db, user, clean_key)
+        if existing is not None:
+            return serialize_situation_detail(existing)
+
+    plan_title = (payload.plan_title or payload.title or "").strip() or None
+    sit_title = (
+        (payload.title or payload.plan_title or payload.description.strip()[:80]).strip()
+    )
+    summary = payload.summary.strip() or plan_title or sit_title
+    explanation = payload.explanation.strip() if payload.explanation else None
+    plan_sources = (
+        [src.model_dump(exclude_none=True) for src in payload.sources]
+        if payload.sources
+        else _aggregate_action_source_dicts(payload.actions)
+    )
+
+    if payload.situation_id is not None:
+        situation = get_owned_situation(db, user, payload.situation_id)
+        if clean_key:
+            ctx_answers = situation.context.clarification_answers if situation.context else {}
+            if (
+                ctx_answers.get("_idempotency_key") == clean_key
+                or clean_key in ctx_answers.get("_plan_idempotency_keys", [])
+            ):
+                return serialize_situation_detail(situation)
+
+    try:
+        if payload.situation_id is None:
+            situation = Situation(
+                user_id=user.id,
+                title=sit_title,
+                description=payload.description.strip(),
+                category=payload.category.strip(),
+                urgency=payload.urgency.strip(),
+                status="active",
+            )
+            db.add(situation)
+            db.flush()
+
+            ctx_answers = dict(payload.context.clarification_answers) if payload.context else {}
+            if clean_key:
+                ctx_answers["_idempotency_key"] = clean_key
+
+            db.add(
+                SituationContext(
+                    situation_id=situation.id,
+                    available_resources=payload.context.available_resources if payload.context else [],
+                    constraints=payload.context.constraints if payload.context else [],
+                    clarification_answers=ctx_answers,
+                    deadline=payload.context.deadline if payload.context else None,
+                )
+            )
+            next_version = 1
+        else:
+            if clean_key or payload.context is not None:
+                if situation.context is None:
+                    ctx_answers = (
+                        dict(payload.context.clarification_answers) if payload.context else {}
+                    )
+                    if clean_key:
+                        ctx_answers["_plan_idempotency_keys"] = [clean_key]
+                    db.add(
+                        SituationContext(
+                            situation_id=situation.id,
+                            available_resources=(
+                                payload.context.available_resources if payload.context else []
+                            ),
+                            constraints=payload.context.constraints if payload.context else [],
+                            clarification_answers=ctx_answers,
+                            deadline=payload.context.deadline if payload.context else None,
+                        )
+                    )
+                else:
+                    merged_answers = dict(situation.context.clarification_answers)
+                    if payload.context is not None:
+                        merged_answers.update(payload.context.clarification_answers)
+                        situation.context.available_resources = payload.context.available_resources
+                        situation.context.constraints = payload.context.constraints
+                        situation.context.deadline = payload.context.deadline
+                    if clean_key:
+                        keys = list(merged_answers.get("_plan_idempotency_keys", []))
+                        if clean_key not in keys:
+                            keys.append(clean_key)
+                        merged_answers["_plan_idempotency_keys"] = keys
+                    situation.context.clarification_answers = merged_answers
+
+            next_version = max((p.version for p in situation.plans), default=0) + 1
+
+        plan = RecoveryPlan(
+            situation_id=situation.id,
+            version=next_version,
+            title=plan_title,
+            summary=summary,
+            explanation=explanation,
+            sources=plan_sources,
+        )
+        db.add(plan)
+        db.flush()
+
+        for idx, item in enumerate(payload.actions):
+            pos = item.position if item.position is not None else idx
+            db.add(
+                Action(
+                    plan_id=plan.id,
+                    title=item.title.strip(),
+                    description=item.description.strip(),
+                    priority=item.priority.strip(),
+                    status="pending",
+                    position=pos,
+                    sources=[src.model_dump(exclude_none=True) for src in item.sources],
+                )
+            )
+
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    logger.info("Atomically persisted plan v%s for situation id=%s", next_version, situation.id)
+    return serialize_situation_detail(get_owned_situation(db, user, situation.id))
 
 
 def create_manual_action(

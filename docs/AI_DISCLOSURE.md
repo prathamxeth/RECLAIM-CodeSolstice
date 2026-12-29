@@ -86,3 +86,8 @@
   - Verified local PostgreSQL `reclaim_db` at `f1874f62662f` (`recovery_plans.sources` and `actions.sources` as `jsonb`, `NOT NULL`, default `'[]'::jsonb`); direct SQL access to production Neon was not run locally because `backend/.env` points to `localhost:5432/reclaim_db`.
   - Verified live Render synthetic user flow (`register` -> `login` -> `refresh` rotation -> `POST /situations` -> `/follow-up` non-mutation -> cross-user `404` isolation -> `DELETE /users/me` `204`); `/plan` and `/follow-up` returned `503` pending matching `AI_SERVICE_API_KEY` configuration in Render.
   - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `20 passed`.
+
+## Phase 09C Audit & Atomic `persist-plan` Endpoint (`feature/backend`, 2026-12-29)
+- **AI Assistant Used:** Antigravity assisted Sumit with auditing `origin/feature/ai-rag` (`23e7f33`) and implementing `POST /api/v1/situations/persist-plan` with single-transaction rollback, `idempotency_key` deduplication, and `test_persist_plan.py`.
+- **Verification Performed:**
+  - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `23 passed` (including atomic plan/action citation persistence, idempotent retry deduplication, simulated commit-failure rollback leaving zero orphan rows, cross-user `404` isolation, and `/api/v1/dashboard` verification).
