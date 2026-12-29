@@ -6,7 +6,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
 import { useTheme } from "@/components/ThemeProvider";
+import { useLocale } from "@/components/LocaleProvider";
 import { LanguageSelector } from "@/components/voice/LanguageSelector";
+import { EditorialReveal } from "@/components/motion/EditorialReveal";
 import { SparkReflection } from "@/components/spark/SparkReflection";
 import { loadMoodHistory } from "@/lib/emotionalSupport";
 import { blurToFocus, PETERIK_EASE } from "@/lib/motion";
@@ -21,6 +23,7 @@ const PLAN_STORAGE_KEY = "reclaim_active_plan";
 export default function DashboardPage() {
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
+  const { locale, messages } = useLocale();
   const reducedMotion = useReducedMotion();
 
   const [filter, setFilter] = useState<"active" | "resolved">("active");
@@ -107,32 +110,29 @@ export default function DashboardPage() {
         <div className="flex items-center gap-3">
           <Link
             href="/intake"
-            className="rounded-full bg-[var(--primary)] px-4 py-1.5 text-xs font-medium text-white transition-transform duration-150 hover:translate-x-0.5 sm:text-sm"
+            className="inline-flex min-h-[44px] items-center rounded-full bg-[var(--primary)] px-4 py-1.5 text-xs font-medium text-white transition-transform duration-150 hover:translate-x-0.5 sm:text-sm"
           >
-            New situation
+            {messages.common.newSituation}
           </Link>
           <LanguageSelector />
           <button
             type="button"
             onClick={toggleTheme}
             aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-            className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]"
+            className="min-h-[44px] rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]"
           >
-            {theme === "dark" ? "Light" : "Dark"}
+            {theme === "dark" ? messages.common.light : messages.common.dark}
           </button>
         </div>
       </header>
 
       {/* Main Content */}
       <main className="mx-auto my-auto w-full max-w-3xl py-10 sm:py-14">
-        <motion.h1
-          initial={reducedMotion ? false : blurToFocus.initial}
-          animate={blurToFocus.animate}
-          transition={{ duration: 0.45, ease: PETERIK_EASE }}
-          className="font-[family-name:var(--font-serif)] text-4xl leading-[1.08] tracking-tight text-[var(--text)] sm:text-5xl"
-        >
-          Your <span className="italic">recovery.</span>
-        </motion.h1>
+        <EditorialReveal>
+          <h1 className="font-[family-name:var(--font-serif)] text-4xl leading-[1.12] tracking-tight text-[var(--text)] sm:text-5xl">
+            {messages.dashboard.headline}
+          </h1>
+        </EditorialReveal>
 
         {/* Active / Resolved Segmented Navigation */}
         <div
@@ -155,14 +155,18 @@ export default function DashboardPage() {
                     : "text-[var(--text-secondary)] hover:text-[var(--text)]"
                 }`}
               >
-                {tab}
+                {tab === "active"
+                  ? messages.dashboard.activeTab
+                  : messages.dashboard.resolvedTab}
               </button>
             );
           })}
         </div>
 
         {apiNotice && (
-          <p className="mt-4 text-xs text-[var(--text-secondary)]">{apiNotice}</p>
+          <p className="mt-4 text-xs text-[var(--text-secondary)]">
+            {messages.dashboard.loadError}
+          </p>
         )}
 
         <SparkReflection history={moodHistory} />
@@ -173,15 +177,15 @@ export default function DashboardPage() {
             <div className="py-10 space-y-4">
               <p className="text-base text-[var(--text-secondary)]">
                 {filter === "active"
-                  ? "No active recovery situations."
-                  : "No resolved situations yet."}
+                  ? messages.dashboard.emptyActive
+                  : messages.dashboard.emptyResolved}
               </p>
               {filter === "active" && (
                 <Link
                   href="/intake"
-                  className="inline-flex items-center gap-2 rounded-full bg-[var(--primary)] px-5 py-2.5 text-sm font-medium text-white"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[var(--primary)] px-5 py-2.5 text-sm font-medium text-white"
                 >
-                  Start a situation →
+                  {messages.dashboard.startSituation}
                 </Link>
               )}
             </div>
@@ -208,9 +212,13 @@ export default function DashboardPage() {
                       </h2>
                       <p className="text-xs text-[var(--text-secondary)]">
                         {item.createdAt
-                          ? new Date(item.createdAt).toLocaleDateString()
-                          : "Today"}{" "}
-                        · {done}/{total} actions ({pct}%)
+                          ? new Date(item.createdAt).toLocaleDateString(
+                              locale === "hi" ? "hi-IN" : "en-IN"
+                            )
+                          : locale === "hi"
+                            ? "आज"
+                            : "Today"}{" "}
+                        · {done}/{total} ({pct}%)
                       </p>
                     </div>
 
@@ -221,15 +229,15 @@ export default function DashboardPage() {
                           onClick={() => handleReopen(item.id)}
                           className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-xs font-medium text-[var(--text)] hover:border-[var(--primary)]"
                         >
-                          Reopen
+                          {messages.dashboard.reopen}
                         </button>
                       )}
                       <button
                         type="button"
                         onClick={() => handleContinue(item)}
-                        className="rounded-full bg-[var(--primary)] px-4 py-2 text-xs font-medium text-white"
+                        className="min-h-[44px] rounded-full bg-[var(--primary)] px-4 py-2 text-xs font-medium text-white"
                       >
-                        Continue recovery →
+                        {messages.dashboard.continueRecovery}
                       </button>
                     </div>
                   </li>
