@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { VoiceState } from "@/lib/voiceTypes";
 
-const MAX_RECORDING_SECONDS = 60;
+const MAX_RECORDING_SECONDS = 29; // 30s Sarvam synchronous limit minus 1s encoding margin
 const PREFERRED_MIME_TYPES = [
   "audio/webm;codecs=opus",
   "audio/webm",
