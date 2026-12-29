@@ -79,3 +79,9 @@
 - Expanded `knowledge/raw/lost_phone_india.json` with Google Account Recovery and Apple Support guidance.
 - Added `infer_scenario()` and scenario-boosted retrieval in `backend/app/ai/retrieval/hybrid.py` and wired into `POST /follow-up`.
 - Added 30-case RAG evaluation suite (`backend/tests/test_rag_eval.py`); all 24 backend `pytest` tests passed.
+
+## Phase 09D — Final Full-Stack Reconciliation and Atomic Recovery Persistence (2026-12-29)
+- Created integration branch `integration/reclaim-final` from `origin/feature/ai-rag` and merged `origin/feature/backend` (`8f62381`) -> `4fada38`.
+- Verified single Alembic head `f1874f62662f` (`d45cbc638d53_create_reclaim_8_table_schema.py`, `517dbfaf4d9f_add_persistent_rag_sources.py`, `f1874f62662f_add_plan_title_and_explanation.py`) with `9a1f2c3d4e5b` removed.
+- Replaced sequential persistence in `frontend/app/api/ai/stream/route.ts` with atomic `POST /api/v1/situations/persist-plan` (`PersistPlanRequest`), emitting `ready` only after authoritative persistence succeeds.
+- Verified locally: `backend/.venv/bin/pytest -v` (30 passed, 1 warning), `npm run lint`, `npx tsc --noEmit`, and `npm run build` (0 errors, 16 routes).

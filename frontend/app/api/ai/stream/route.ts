@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { BACKEND_URL, getTokens, isSameOrigin } from "@/lib/bffAuth";
 
@@ -24,9 +25,14 @@ export async function POST(req: NextRequest) {
 
   const rawBody = await req.text();
   let situationText = "";
+  let idempotencyKey = "";
   try {
-    const parsed = JSON.parse(rawBody) as { situation?: string };
+    const parsed = JSON.parse(rawBody) as {
+      situation?: string;
+      idempotency_key?: string;
+    };
     situationText = parsed.situation ?? "";
+    idempotencyKey = parsed.idempotency_key || crypto.randomUUID();
   } catch {
     return NextResponse.json({ detail: "Invalid JSON" }, { status: 400 });
   }
@@ -39,7 +45,7 @@ export async function POST(req: NextRequest) {
         ? { Authorization: `Bearer ${AI_SERVICE_API_KEY}` }
         : {}),
     },
-    body: rawBody,
+    body: JSON.stringify({ situation: situationText }),
     signal: req.signal,
   });
 
@@ -73,25 +79,49 @@ export async function POST(req: NextRequest) {
               plan?: {
                 title?: string;
                 summary?: string;
-                actions?: { title: string; explanation?: string }[];
+                explanation?: string;
+                sources?: unknown[];
+                actions?: {
+                  title: string;
+                  explanation?: string;
+                  description?: string;
+                  priority?: number;
+                  sources?: unknown[];
+                }[];
               };
             };
 
             if (event.stage === "ready" && event.plan) {
-              // Persist situation + actions once through Sumit's authoritative backend
-              const sitRes = await fetch(`${BACKEND_URL}/api/v1/situations`, {
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                  Authorization: `Bearer ${accessToken}`,
-                },
-                body: JSON.stringify({
-                  title: event.plan.title || situationText.slice(0, 80),
-                  description: situationText,
-                }),
-              });
+              const actions = (event.plan.actions ?? []).map((a, idx) => ({
+                title: a.title,
+                description: a.description ?? a.explanation ?? "",
+                priority: a.priority ?? idx + 1,
+                position: idx + 1,
+                sources: a.sources ?? [],
+              }));
 
-              if (!sitRes.ok) {
+              const persistRes = await fetch(
+                `${BACKEND_URL}/api/v1/situations/persist-plan`,
+                {
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${accessToken}`,
+                  },
+                  body: JSON.stringify({
+                    idempotency_key: idempotencyKey,
+                    title: event.plan.title || situationText.slice(0, 80),
+                    description: situationText,
+                    plan_title: event.plan.title || "Recovery Plan",
+                    summary: event.plan.summary ?? "",
+                    explanation: event.plan.explanation ?? null,
+                    sources: event.plan.sources ?? [],
+                    actions,
+                  }),
+                }
+              );
+
+              if (!persistRes.ok) {
                 controller.enqueue(
                   encoder.encode(
                     `data: ${JSON.stringify({
@@ -103,27 +133,14 @@ export async function POST(req: NextRequest) {
                 continue;
               }
 
-              const created = (await sitRes.json()) as { id: string };
-              for (const action of event.plan.actions ?? []) {
-                await fetch(
-                  `${BACKEND_URL}/api/v1/situations/${created.id}/actions`,
-                  {
-                    method: "POST",
-                    headers: {
-                      "Content-Type": "application/json",
-                      Authorization: `Bearer ${accessToken}`,
-                    },
-                    body: JSON.stringify({
-                      title: action.title,
-                      description: action.explanation ?? "",
-                    }),
-                  }
-                ).catch(() => {});
-              }
-
+              const persisted = await persistRes.json();
               const persistedEvent = {
                 stage: "ready",
-                plan: { ...event.plan, id: created.id },
+                plan: {
+                  ...event.plan,
+                  id: persisted.id,
+                  situation: persisted,
+                },
               };
               controller.enqueue(
                 encoder.encode(`data: ${JSON.stringify(persistedEvent)}\n\n`)
