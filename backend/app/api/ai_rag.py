@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from app.ai.guardrails.validator import validate_follow_up_citations
 from app.ai.providers.gemini import generate_follow_up_answer
 from app.ai.rag.pipeline import run_rag_stream
-from app.ai.retrieval.hybrid import retrieve_relevant_chunks
+from app.ai.retrieval.hybrid import infer_scenario, retrieve_relevant_chunks
 
 router = APIRouter(tags=["ai-rag"])
 
@@ -116,7 +116,12 @@ async def follow_up_adapter(
     authorization: str | None = Header(default=None),
 ) -> dict:
     _verify_service_key(x_api_key, authorization)
-    chunks = retrieve_relevant_chunks(f"{payload.situation} {payload.question}", top_k=3)
+    scenario_hint = infer_scenario(payload.situation)
+    chunks = retrieve_relevant_chunks(
+        f"{payload.situation} {payload.question}",
+        top_k=3,
+        scenario_hint=scenario_hint,
+    )
     if not chunks:
         raise HTTPException(status_code=503, detail="ai_service_unavailable")
 
