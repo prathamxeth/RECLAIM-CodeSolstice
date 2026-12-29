@@ -77,3 +77,4 @@
 - **Verification Performed:**
   - Verified additive migration `517dbfaf4d9f -> f1874f62662f` in `reclaim_db`.
   - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `20 passed` (covering live AI contract mapping, timeout/`502`/`503`/invalid-JSON fallback with zero partial DB writes, duplicate-plan protection, auth/refresh rotation, cross-user isolation, and BFF compatibility).
+  - Verified live Render production endpoints (`auth/register`, `auth/login`, `auth/refresh`, manual actions, situation resolve/reopen, `dashboard`, `DELETE /users/me`), raised default `AI_SERVICE_TIMEOUT_SECONDS` to `45.0`, and verified all 3 demo scenarios directly against `https://reclaim-codesolstice-bx5l.onrender.com/api/v1/ai/analyze`.

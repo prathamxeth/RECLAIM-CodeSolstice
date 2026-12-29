@@ -4,7 +4,7 @@ Verified Upstream HTTP Contract (``https://reclaim-codesolstice-bx5l.onrender.co
 - ``POST {AI_SERVICE_URL}/plan``
   - Headers: ``Content-Type: application/json`` and, when ``AI_SERVICE_API_KEY`` is set,
     both ``Authorization: Bearer <AI_SERVICE_API_KEY>`` and ``X-Api-Key: <AI_SERVICE_API_KEY>``.
-  - Timeout: ``AI_SERVICE_TIMEOUT_SECONDS`` (default ``20.0`` seconds).
+  - Timeout: ``AI_SERVICE_TIMEOUT_SECONDS`` (default ``45.0`` seconds).
   - Request JSON (``PlanAdapterRequest``)::
 
       {
@@ -78,6 +78,7 @@ Error Schema Returned by FastAPI (503 Service Unavailable):
       }
 """
 
+import logging
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -86,6 +87,8 @@ import httpx
 from app.core.config import get_settings
 from app.models.recovery import RecoveryPlan
 from app.models.situation import Situation, SituationContext
+
+logger = logging.getLogger(__name__)
 
 
 class AIServiceUnavailableError(Exception):
@@ -235,7 +238,7 @@ class RemoteHTTPAIService:
     def __init__(
         self,
         base_url: str,
-        timeout_seconds: float = 20.0,
+        timeout_seconds: float = 45.0,
         api_key: str = "",
     ) -> None:
         self.base_url = base_url.rstrip("/")
@@ -301,7 +304,21 @@ class RemoteHTTPAIService:
             )
             response.raise_for_status()
             data = response.json()
+        except httpx.HTTPStatusError as exc:
+            logger.warning(
+                "AI upstream HTTP error path=%s status=%s",
+                path,
+                exc.response.status_code,
+            )
+            raise AIServiceUnavailableError(
+                "AI recovery planning service could not be reached."
+            ) from exc
         except (httpx.HTTPError, ValueError) as exc:
+            logger.warning(
+                "AI upstream transport/parse error path=%s type=%s",
+                path,
+                type(exc).__name__,
+            )
             raise AIServiceUnavailableError(
                 "AI recovery planning service could not be reached."
             ) from exc

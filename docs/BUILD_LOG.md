@@ -60,3 +60,4 @@
 - Audited live AI/RAG OpenAPI (`https://reclaim-codesolstice-bx5l.onrender.com/openapi.json`) and aligned `RemoteHTTPAIService` payloads (`situation: str`, `completed_actions: list[str]`, `new_constraints: str | None`, `Authorization: Bearer` + `X-Api-Key`) and response parsing (`title`, `summary`, `explanation`, `actions`, `sources`).
 - Added additive Alembic migration `f1874f62662f` (`down_revision = 517dbfaf4d9f`) adding nullable `recovery_plans.title` and `recovery_plans.explanation`.
 - Added atomic transaction rollback and duplicate-plan protection in `situation_service.py`; verified `20/20` Pytest tests passing.
+- Raised default `AI_SERVICE_TIMEOUT_SECONDS` to `45.0` and added safe upstream HTTP status logging in `ai_service.py` after verifying live Render production workflows and all 3 demo scenarios on `reclaim-codesolstice-bx5l.onrender.com`.
