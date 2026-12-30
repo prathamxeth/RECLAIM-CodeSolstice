@@ -9,6 +9,8 @@ import { useLocale } from "@/components/LocaleProvider";
 import { LanguageSelector } from "@/components/voice/LanguageSelector";
 import { VoiceComposer } from "@/components/voice/VoiceComposer";
 import { EditorialReveal } from "@/components/motion/EditorialReveal";
+import BlurText from "@/components/BlurText";
+import FadeContent from "@/components/FadeContent";
 import { PETERIK_EASE, softFadeUp } from "@/lib/motion";
 
 const DRAFT_STORAGE_KEY = "reclaim_intake_draft";
@@ -105,9 +107,13 @@ export default function IntakePage() {
       {/* Main Intake Composition */}
       <main className="mx-auto my-auto flex w-full max-w-2xl flex-col items-start py-10 sm:py-14">
         <EditorialReveal>
-          <h1 className="font-[family-name:var(--font-serif)] text-4xl leading-[1.12] tracking-tight text-[var(--text)] sm:text-5xl">
-            {messages.intake.headline}
-          </h1>
+          <BlurText
+            text={messages.intake.headline}
+            delay={40}
+            animateBy="words"
+            direction="top"
+            className="font-[family-name:var(--font-serif)] text-4xl leading-[1.12] tracking-tight text-[var(--text)] sm:text-5xl"
+          />
         </EditorialReveal>
 
         <motion.p
@@ -120,14 +126,9 @@ export default function IntakePage() {
         </motion.p>
 
         {/* Central Voice + Text Composer with Cobalt & Gold Gradient Border */}
-        <motion.div
-          initial={reducedMotion ? false : softFadeUp.initial}
-          animate={softFadeUp.animate}
-          transition={{ duration: 0.45, delay: reducedMotion ? 0 : 0.18, ease: PETERIK_EASE }}
-          className="mt-8 w-full"
-        >
+        <FadeContent blur duration={0.4} delay={0.12} trigger="mount" className="mt-8 w-full">
           <div
-            className="rounded-2xl p-[1.5px]"
+            className="rounded-2xl p-[1.5px] shadow-sm transition-shadow focus-within:shadow-md"
             style={{
               background:
                 "linear-gradient(120deg, var(--primary), var(--accent-gold), var(--primary))",
@@ -143,7 +144,7 @@ export default function IntakePage() {
               />
             </div>
           </div>
-        </motion.div>
+        </FadeContent>
 
         {/* Selectable Emotional & Practical Example Pills */}
         <motion.div
