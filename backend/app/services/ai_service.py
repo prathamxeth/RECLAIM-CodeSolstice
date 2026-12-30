@@ -125,6 +125,23 @@ class AIFollowUpOutput:
     sources: list[dict[str, Any]] = field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class AIConverseOutput:
+    """Normalized conversational recovery turn output from AI/RAG."""
+
+    content: str
+    sources: list[dict[str, Any]] = field(default_factory=list)
+    language_code: str | None = None
+    acknowledgment: str | None = None
+    clarification: str | None = None
+    suggested_next_milestone: str | None = None
+    plan_update_recommended: bool = False
+    resolution_confirmation_requested: bool = False
+    category: str | None = None
+    urgency: str | None = None
+    safety_concern: bool = False
+
+
 class RecoveryAIService(Protocol):
     """Integration interface for Pratham's AI/RAG recovery planning service."""
 
@@ -152,6 +169,19 @@ class RecoveryAIService(Protocol):
         latest_plan: RecoveryPlan | None,
         question: str,
     ) -> AIFollowUpOutput: ...
+
+    def converse(
+        self,
+        *,
+        situation_text: str,
+        latest_message: str,
+        history: list[dict[str, str]],
+        current_plan: dict[str, Any] | None,
+        completed_actions: list[str],
+        blocked_actions: list[str],
+        constraints: list[str],
+        language: str = "en",
+    ) -> AIConverseOutput: ...
 
 
 class UnconfiguredAIService:
@@ -187,6 +217,22 @@ class UnconfiguredAIService:
         latest_plan: RecoveryPlan | None,
         question: str,
     ) -> AIFollowUpOutput:
+        raise AIServiceUnavailableError(
+            "AI recovery planning service is not configured or unavailable."
+        )
+
+    def converse(
+        self,
+        *,
+        situation_text: str,
+        latest_message: str,
+        history: list[dict[str, str]],
+        current_plan: dict[str, Any] | None,
+        completed_actions: list[str],
+        blocked_actions: list[str],
+        constraints: list[str],
+        language: str = "en",
+    ) -> AIConverseOutput:
         raise AIServiceUnavailableError(
             "AI recovery planning service is not configured or unavailable."
         )
@@ -441,6 +487,56 @@ class RemoteHTTPAIService:
             raise AIServiceUnavailableError("AI service returned an empty follow-up answer.")
         sources = _normalize_sources(data.get("sources"))
         return AIFollowUpOutput(answer=answer, sources=sources)
+
+    def converse(
+        self,
+        *,
+        situation_text: str,
+        latest_message: str,
+        history: list[dict[str, str]],
+        current_plan: dict[str, Any] | None,
+        completed_actions: list[str],
+        blocked_actions: list[str],
+        constraints: list[str],
+        language: str = "en",
+    ) -> AIConverseOutput:
+        data = self._raw_post(
+            "/converse",
+            {
+                "situation": situation_text[:3800].strip(),
+                "latest_message": latest_message[:2000].strip(),
+                "history": history,
+                "current_plan": current_plan,
+                "completed_actions": completed_actions,
+                "blocked_actions": blocked_actions,
+                "constraints": constraints,
+                "language": (language or "en")[:16],
+            },
+        )
+        raw_response = str(data.get("response") or data.get("answer") or "").strip()
+        if not raw_response:
+            raise AIServiceUnavailableError("AI service returned an empty conversational response.")
+        citations = _normalize_sources(
+            data.get("citations") if data.get("citations") is not None else data.get("sources")
+        )
+        clarification = str(data.get("clarification_question") or "").strip() or None
+        suggested = str(data.get("suggested_next_action") or "").strip() or None
+        acknowledgment = str(data.get("acknowledgment") or "").strip() or None
+        return AIConverseOutput(
+            content=raw_response,
+            sources=citations,
+            language_code=str(data.get("language") or language or "").strip() or None,
+            acknowledgment=acknowledgment,
+            clarification=clarification,
+            suggested_next_milestone=suggested,
+            plan_update_recommended=bool(data.get("needs_replan", False)),
+            resolution_confirmation_requested=bool(
+                data.get("needs_resolution_confirmation", False)
+            ),
+            category=str(data.get("category") or "").strip() or None,
+            urgency=str(data.get("urgency") or "").strip() or None,
+            safety_concern=bool(data.get("safety_concern", False)),
+        )
 
 
 def get_ai_service() -> RecoveryAIService:

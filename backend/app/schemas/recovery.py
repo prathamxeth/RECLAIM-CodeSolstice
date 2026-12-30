@@ -2,7 +2,14 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
+from pydantic import (
+    AliasChoices,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 SituationStatus = Literal["active", "resolved", "archived"]
 ActionStatus = Literal["pending", "in_progress", "completed", "blocked", "skipped"]
@@ -36,6 +43,22 @@ class SituationUpdate(BaseModel):
     category: str | None = Field(default=None, min_length=1, max_length=64)
     urgency: str | None = Field(default=None, min_length=1, max_length=32)
     status: SituationStatus | None = None
+    helpfulness_rating: int | None = Field(default=None, ge=1, le=5)
+    resolution_outcome: str | None = Field(default=None, max_length=64)
+    resolution_feedback: str | None = Field(default=None, max_length=4000)
+    resolution_mood: str | None = Field(default=None, max_length=64)
+
+
+class SituationResolveRequest(BaseModel):
+    """Optional post-resolution feedback submitted when resolving a situation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    helpfulness_rating: int | None = Field(default=None, ge=1, le=5)
+    resolution_outcome: str | None = Field(default=None, max_length=64)
+    resolution_feedback: str | None = Field(default=None, max_length=4000)
+    resolution_mood: str | None = Field(default=None, max_length=64)
+    skip_feedback: bool = False
 
 
 class SituationContextUpsert(BaseModel):
@@ -251,6 +274,109 @@ class FollowUpResponse(BaseModel):
     sources: list[SourceReference] = Field(default_factory=list)
 
 
+class ConversationMessageCreate(BaseModel):
+    """User-submitted conversational turn payload (rejects role or assistant fields)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    content: str = Field(min_length=1, max_length=4000)
+    language_code: str | None = Field(default=None, min_length=2, max_length=16)
+    milestone_action_id: uuid.UUID | None = None
+    idempotency_key: str | None = Field(default=None, min_length=1, max_length=128)
+    client_turn_id: str | None = Field(default=None, min_length=1, max_length=128)
+
+    @field_validator("content", mode="before")
+    @classmethod
+    def _validate_non_blank_content(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                raise ValueError("Message content must not be blank.")
+            return stripped
+        return value
+
+    @field_validator("language_code", "idempotency_key", "client_turn_id", mode="before")
+    @classmethod
+    def _blank_optional_to_none(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        stripped = str(value).strip()
+        return stripped or None
+
+
+class ConversationMessageRead(BaseModel):
+    """Serialized persisted conversation message with structured assistant metadata."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    situation_id: uuid.UUID
+    role: Literal["user", "assistant"]
+    content: str
+    language_code: str | None = None
+    sources: list[SourceReference] = Field(default_factory=list)
+    milestone_action_id: uuid.UUID | None = None
+    plan_id: uuid.UUID | None = None
+    clarification: str | None = None
+    suggested_next_milestone: str | None = None
+    plan_update_recommended: bool = False
+    resolution_confirmation_requested: bool = False
+    created_at: datetime
+
+    @model_validator(mode="before")
+    @classmethod
+    def _extract_metadata_fields(cls, value: Any) -> Any:
+        if isinstance(value, dict):
+            meta = value.get("metadata_json") or {}
+            if not isinstance(meta, dict):
+                meta = {}
+            return {
+                **value,
+                "clarification": value.get("clarification") or meta.get("clarification"),
+                "suggested_next_milestone": value.get("suggested_next_milestone")
+                or meta.get("suggested_next_milestone"),
+                "plan_update_recommended": bool(
+                    value.get("plan_update_recommended")
+                    if "plan_update_recommended" in value
+                    else meta.get("plan_update_recommended", False)
+                ),
+                "resolution_confirmation_requested": bool(
+                    value.get("resolution_confirmation_requested")
+                    if "resolution_confirmation_requested" in value
+                    else meta.get("resolution_confirmation_requested", False)
+                ),
+            }
+
+        meta = getattr(value, "metadata_json", None) or {}
+        if not isinstance(meta, dict):
+            meta = {}
+        return {
+            "id": value.id,
+            "situation_id": value.situation_id,
+            "role": value.role,
+            "content": value.content,
+            "language_code": value.language_code,
+            "sources": value.sources or [],
+            "milestone_action_id": value.milestone_action_id,
+            "plan_id": value.plan_id,
+            "clarification": meta.get("clarification"),
+            "suggested_next_milestone": meta.get("suggested_next_milestone"),
+            "plan_update_recommended": bool(meta.get("plan_update_recommended", False)),
+            "resolution_confirmation_requested": bool(
+                meta.get("resolution_confirmation_requested", False)
+            ),
+            "created_at": value.created_at,
+        }
+
+
+class ConversationTurnResponse(BaseModel):
+    """Persisted user and assistant messages for a single conversation turn."""
+
+    user_message: ConversationMessageRead
+    assistant_message: ConversationMessageRead
+    idempotent_replay: bool = False
+
+
 class RecoveryPlanRead(BaseModel):
     """Serialized recovery plan with ordered actions and persisted citations."""
 
@@ -296,6 +422,11 @@ class SituationSummary(BaseModel):
     category: str
     urgency: str
     status: str
+    helpfulness_rating: int | None = None
+    resolution_outcome: str | None = None
+    resolution_feedback: str | None = None
+    resolution_mood: str | None = None
+    resolved_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -312,6 +443,11 @@ class SituationDetail(BaseModel):
     category: str
     urgency: str
     status: str
+    helpfulness_rating: int | None = None
+    resolution_outcome: str | None = None
+    resolution_feedback: str | None = None
+    resolution_mood: str | None = None
+    resolved_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
     context: SituationContextRead | None = None

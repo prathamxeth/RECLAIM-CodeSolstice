@@ -76,3 +76,9 @@
 - **Verification Performed:**
   - Checked live Render `/health` (`200`), `/persist-plan` (`201` + idempotency + citation persistence, synthetic user deleted via `DELETE /api/v1/users/me` -> `204`), `/plan` & `/replan` & `/follow-up` (`503 ai_service_unavailable`), and `reclaim-codesolstice-bx5l` `/api/v1/ai/analyze` (`200`) with all secrets redacted.
   - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `32 passed` (zero audio bytes or transcript text logged; zero migrations added).
+
+## Phase 11G.5 — Persistent Conversational Recovery Backend (`feature/conversational-backend`, 2026-12-30)
+- **AI Assistant Used:** Antigravity assisted Sumit with implementing `ConversationMessage`, optional post-resolution feedback columns on `situations`, single additive Alembic migration `9c4d8e2a1b3f` (`down_revision = f1874f62662f`), `RemoteHTTPAIService.converse()`, three-phase non-holding-transaction `GET`/`POST /api/v1/situations/{situation_id}/messages`, `POST /api/v1/situations/{situation_id}/resolve`, and `backend/tests/test_conversation.py`.
+- **Verification Performed:**
+  - Verified isolated SQLite Alembic `upgrade head` (`9c4d8e2a1b3f`), `downgrade f1874f62662f`, and re-`upgrade head` (zero production/staging DB access).
+  - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `84 passed` (covering `401`, cross-user `404`, `extra="forbid"` `422`, zero open DB transaction during AI I/O, `503` user-turn preservation + idempotent replay, `IntegrityError` uniqueness guard, cursor pagination, and optional post-resolution feedback/skip).

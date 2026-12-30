@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, ForeignKey, String, Text, Uuid
+from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, SmallInteger, String, Text, Uuid
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -16,6 +16,12 @@ class Situation(Base):
     """Crisis situation created and owned by a user."""
 
     __tablename__ = "situations"
+    __table_args__ = (
+        CheckConstraint(
+            "helpfulness_rating IS NULL OR (helpfulness_rating >= 1 AND helpfulness_rating <= 5)",
+            name="ck_situations_helpfulness_rating",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(
@@ -26,6 +32,13 @@ class Situation(Base):
     category: Mapped[str] = mapped_column(String(64), nullable=False)
     urgency: Mapped[str] = mapped_column(String(32), nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="active", nullable=False)
+    helpfulness_rating: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    resolution_outcome: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    resolution_feedback: Mapped[str | None] = mapped_column(Text, nullable=True)
+    resolution_mood: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )
@@ -51,6 +64,12 @@ class Situation(Base):
         back_populates="situation",
         cascade="all, delete-orphan",
         order_by="desc(CheckIn.created_at)",
+    )
+    messages = relationship(
+        "ConversationMessage",
+        back_populates="situation",
+        cascade="all, delete-orphan",
+        order_by="asc(ConversationMessage.created_at)",
     )
 
 

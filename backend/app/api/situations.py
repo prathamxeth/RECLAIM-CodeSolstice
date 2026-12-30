@@ -11,6 +11,9 @@ from app.schemas.recovery import (
     ActionRead,
     CheckInCreate,
     CheckInRead,
+    ConversationMessageCreate,
+    ConversationMessageRead,
+    ConversationTurnResponse,
     FollowUpRequest,
     FollowUpResponse,
     PersistPlanRequest,
@@ -21,6 +24,7 @@ from app.schemas.recovery import (
     SituationContextUpsert,
     SituationCreate,
     SituationDetail,
+    SituationResolveRequest,
     SituationStatus,
     SituationSummary,
     SituationUpdate,
@@ -36,9 +40,12 @@ from app.services.situation_service import (
     get_latest_plan,
     get_owned_situation,
     list_check_ins,
+    list_conversation_messages,
     list_situations,
     persist_streamed_plan,
     replan_with_ai,
+    resolve_situation,
+    send_conversation_message,
     serialize_situation_detail,
     update_situation,
     upsert_situation_context,
@@ -102,6 +109,17 @@ def update_situation_endpoint(
 ) -> SituationDetail:
     """Update fields or status on an owned situation."""
     return update_situation(db, current_user, situation_id, payload)
+
+
+@router.post("/{situation_id}/resolve", response_model=SituationDetail)
+def resolve_situation_endpoint(
+    situation_id: uuid.UUID,
+    payload: SituationResolveRequest = Body(default_factory=SituationResolveRequest),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> SituationDetail:
+    """Mark an owned situation resolved and optionally record feedback."""
+    return resolve_situation(db, current_user, situation_id, payload)
 
 
 @router.delete("/{situation_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -240,3 +258,46 @@ def list_check_ins_endpoint(
     """List emotional check-ins for an owned situation."""
     check_ins = list_check_ins(db, current_user, situation_id)
     return [CheckInRead.model_validate(item) for item in check_ins]
+
+
+@router.get("/{situation_id}/messages", response_model=list[ConversationMessageRead])
+def list_conversation_messages_endpoint(
+    situation_id: uuid.UUID,
+    limit: int = Query(default=50, ge=1, le=100),
+    after: str | None = Query(default=None),
+    before: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> list[ConversationMessageRead]:
+    """List persisted conversation turns for an owned situation in chronological order."""
+    messages = list_conversation_messages(
+        db=db,
+        user=current_user,
+        situation_id=situation_id,
+        limit=limit,
+        after=after,
+        before=before,
+    )
+    return [ConversationMessageRead.model_validate(msg) for msg in messages]
+
+
+@router.post(
+    "/{situation_id}/messages",
+    response_model=ConversationTurnResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def send_conversation_message_endpoint(
+    situation_id: uuid.UUID,
+    payload: ConversationMessageCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    ai_service: RecoveryAIService = Depends(get_ai_service),
+) -> ConversationTurnResponse:
+    """Persist a user conversation turn, call AI/RAG outside DB locks, and persist reply."""
+    return send_conversation_message(
+        db=db,
+        user=current_user,
+        situation_id=situation_id,
+        payload=payload,
+        ai_service=ai_service,
+    )
