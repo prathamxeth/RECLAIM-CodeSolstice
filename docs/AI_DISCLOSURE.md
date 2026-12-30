@@ -82,3 +82,8 @@
 - **Verification Performed:**
   - Verified isolated SQLite Alembic `upgrade head` (`9c4d8e2a1b3f`), `downgrade f1874f62662f`, and re-`upgrade head` (zero production/staging DB access).
   - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/`: `84 passed` (covering `401`, cross-user `404`, `extra="forbid"` `422`, zero open DB transaction during AI I/O, `503` user-turn preservation + idempotent replay, `IntegrityError` uniqueness guard, cursor pagination, and optional post-resolution feedback/skip).
+
+## Phase 11G.5B — Conversational Persistence Safety Audit (`feature/conversational-backend`, 2026-12-30)
+- **AI Assistant Used:** Antigravity assisted Sumit with writing the 8-point safety audit suite (`backend/tests/test_conversation_safety_audit.py`) and applying minimal isolated fixes in `backend/app/services/situation_service.py` (`_turn_single_flight` concurrency lock, `_assert_matching_turn_content` `409 Conflict`, and `_NON_RESOLVED_OUTCOMES` active-status guard).
+- **Verification Performed:**
+  - Ran `.\.venv\Scripts\pytest.exe -v` in `backend/` and `.\.venv\Scripts\alembic.exe heads`: `89 passed` (zero migrations added; `9c4d8e2a1b3f (head)` untouched).

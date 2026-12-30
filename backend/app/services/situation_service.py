@@ -1,7 +1,9 @@
+from contextlib import contextmanager
 import logging
+import threading
 import uuid
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Iterator
 
 from fastapi import HTTPException, status
 from sqlalchemy import and_, or_, select
@@ -41,6 +43,42 @@ from app.schemas.recovery import (
 from app.services.ai_service import RecoveryAIService
 
 logger = logging.getLogger(__name__)
+
+_NON_RESOLVED_OUTCOMES: frozenset[str] = frozenset({"partially_resolved", "unresolved"})
+_TURN_LOCKS_GUARD = threading.Lock()
+_TURN_LOCKS: dict[tuple[uuid.UUID, str], list[Any]] = {}
+
+
+@contextmanager
+def _turn_single_flight(
+    situation_id: uuid.UUID,
+    idempotency_key: str | None,
+) -> Iterator[None]:
+    """Serialize in-flight AI turns sharing the same (situation_id, idempotency_key)."""
+    if idempotency_key is None:
+        yield
+        return
+
+    cache_key = (situation_id, idempotency_key)
+    with _TURN_LOCKS_GUARD:
+        entry = _TURN_LOCKS.get(cache_key)
+        if entry is None:
+            entry = [threading.Lock(), 0]
+            _TURN_LOCKS[cache_key] = entry
+        entry[1] += 1
+        lock: threading.Lock = entry[0]
+
+    lock.acquire()
+    try:
+        yield
+    finally:
+        lock.release()
+        with _TURN_LOCKS_GUARD:
+            cur = _TURN_LOCKS.get(cache_key)
+            if cur is not None:
+                cur[1] -= 1
+                if cur[1] <= 0:
+                    _TURN_LOCKS.pop(cache_key, None)
 
 
 def _situation_query(situation_id: uuid.UUID):
@@ -139,7 +177,11 @@ def update_situation(
     if payload.helpfulness_rating is not None:
         situation.helpfulness_rating = payload.helpfulness_rating
     if payload.resolution_outcome is not None:
-        situation.resolution_outcome = payload.resolution_outcome.strip() or None
+        cleaned_outcome = payload.resolution_outcome.strip() or None
+        situation.resolution_outcome = cleaned_outcome
+        if cleaned_outcome and cleaned_outcome.lower() in _NON_RESOLVED_OUTCOMES:
+            situation.status = "active"
+            situation.resolved_at = None
     if payload.resolution_feedback is not None:
         situation.resolution_feedback = payload.resolution_feedback.strip() or None
     if payload.resolution_mood is not None:
@@ -156,14 +198,24 @@ def resolve_situation(
 ) -> SituationDetail:
     """Resolve an owned situation and optionally persist feedback fields."""
     situation = get_owned_situation(db, user, situation_id)
-    situation.status = "resolved"
-    if situation.resolved_at is None:
-        situation.resolved_at = utcnow()
+    cleaned_outcome = (
+        payload.resolution_outcome.strip() or None
+        if payload.resolution_outcome is not None
+        else None
+    )
+    non_resolved = bool(cleaned_outcome and cleaned_outcome.lower() in _NON_RESOLVED_OUTCOMES)
+    if non_resolved:
+        situation.status = "active"
+        situation.resolved_at = None
+    else:
+        situation.status = "resolved"
+        if situation.resolved_at is None:
+            situation.resolved_at = utcnow()
     if not payload.skip_feedback:
         if payload.helpfulness_rating is not None:
             situation.helpfulness_rating = payload.helpfulness_rating
         if payload.resolution_outcome is not None:
-            situation.resolution_outcome = payload.resolution_outcome.strip() or None
+            situation.resolution_outcome = cleaned_outcome
         if payload.resolution_feedback is not None:
             situation.resolution_feedback = payload.resolution_feedback.strip() or None
         if payload.resolution_mood is not None:
@@ -786,6 +838,20 @@ def _find_turn_messages_by_key(
     return user_msg, assistant_msg
 
 
+def _assert_matching_turn_content(
+    existing_user: ConversationMessage | None,
+    expected_content: str,
+) -> None:
+    if existing_user is not None and existing_user.content != expected_content:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "idempotency_key_conflict",
+                "message": "Idempotency key was already used with different message content.",
+            },
+        )
+
+
 def send_conversation_message(
     db: Session,
     user: User,
@@ -826,6 +892,7 @@ def send_conversation_message(
         existing_user, existing_assistant = _find_turn_messages_by_key(
             db, situation.id, effective_key
         )
+        _assert_matching_turn_content(existing_user, payload.content)
         if existing_assistant is not None:
             if existing_user is None:
                 existing_user = ConversationMessage(
@@ -869,6 +936,7 @@ def send_conversation_message(
             existing_user, existing_assistant = _find_turn_messages_by_key(
                 db, situation.id, effective_key
             )
+            _assert_matching_turn_content(existing_user, payload.content)
             if existing_assistant is not None and existing_user is not None:
                 return ConversationTurnResponse(
                     user_message=ConversationMessageRead.model_validate(existing_user),
@@ -932,72 +1000,78 @@ def send_conversation_message(
     db.commit()
     db.close()
 
-    # --- Phase B: External AI/RAG Call (Zero Open DB Transaction) ---
-    turn_output = ai_service.converse(
-        situation_text=situation_text,
-        latest_message=user_msg_read.content,
-        history=history_payload,
-        current_plan=current_plan_dict,
-        completed_actions=completed_actions,
-        blocked_actions=blocked_actions,
-        constraints=constraints,
-        language=language,
-    )
+    with _turn_single_flight(situation_id, effective_key):
+        if effective_key is not None:
+            _, existing_assistant = _find_turn_messages_by_key(db, situation_id, effective_key)
+            if existing_assistant is not None:
+                assistant_read = ConversationMessageRead.model_validate(existing_assistant)
+                db.commit()
+                db.close()
+                return ConversationTurnResponse(
+                    user_message=user_msg_read,
+                    assistant_message=assistant_read,
+                    idempotent_replay=True,
+                )
+            db.commit()
+            db.close()
 
-    # --- Phase C: Short DB Transaction for Authoritative Assistant Message ---
-    if effective_key is not None:
-        _, existing_assistant = _find_turn_messages_by_key(db, situation_id, effective_key)
-        if existing_assistant is not None:
+        # --- Phase B: External AI/RAG Call (Zero Open DB Transaction) ---
+        turn_output = ai_service.converse(
+            situation_text=situation_text,
+            latest_message=user_msg_read.content,
+            history=history_payload,
+            current_plan=current_plan_dict,
+            completed_actions=completed_actions,
+            blocked_actions=blocked_actions,
+            constraints=constraints,
+            language=language,
+        )
+
+        # --- Phase C: Short DB Transaction for Authoritative Assistant Message ---
+        metadata_json: dict[str, Any] = {
+            "acknowledgment": turn_output.acknowledgment,
+            "clarification": turn_output.clarification,
+            "suggested_next_milestone": turn_output.suggested_next_milestone,
+            "plan_update_recommended": turn_output.plan_update_recommended,
+            "resolution_confirmation_requested": turn_output.resolution_confirmation_requested,
+            "category": turn_output.category,
+            "urgency": turn_output.urgency,
+            "safety_concern": turn_output.safety_concern,
+        }
+        assistant_msg = ConversationMessage(
+            situation_id=situation_id,
+            plan_id=latest_plan_id,
+            milestone_action_id=milestone_action_id,
+            role="assistant",
+            content=turn_output.content,
+            language_code=turn_output.language_code or req_language_code,
+            sources=list(turn_output.sources),
+            idempotency_key=effective_key,
+            client_turn_id=req_client_turn_id,
+            metadata_json=metadata_json,
+        )
+        db.add(assistant_msg)
+        try:
+            db.commit()
+            db.refresh(assistant_msg)
+        except IntegrityError:
+            db.rollback()
+            if effective_key is None:
+                raise
+            _, winner = _find_turn_messages_by_key(db, situation_id, effective_key)
+            if winner is None:
+                raise
             return ConversationTurnResponse(
                 user_message=user_msg_read,
-                assistant_message=ConversationMessageRead.model_validate(existing_assistant),
+                assistant_message=ConversationMessageRead.model_validate(winner),
                 idempotent_replay=True,
             )
 
-    metadata_json: dict[str, Any] = {
-        "acknowledgment": turn_output.acknowledgment,
-        "clarification": turn_output.clarification,
-        "suggested_next_milestone": turn_output.suggested_next_milestone,
-        "plan_update_recommended": turn_output.plan_update_recommended,
-        "resolution_confirmation_requested": turn_output.resolution_confirmation_requested,
-        "category": turn_output.category,
-        "urgency": turn_output.urgency,
-        "safety_concern": turn_output.safety_concern,
-    }
-    assistant_msg = ConversationMessage(
-        situation_id=situation_id,
-        plan_id=latest_plan_id,
-        milestone_action_id=milestone_action_id,
-        role="assistant",
-        content=turn_output.content,
-        language_code=turn_output.language_code or req_language_code,
-        sources=list(turn_output.sources),
-        idempotency_key=effective_key,
-        client_turn_id=req_client_turn_id,
-        metadata_json=metadata_json,
-    )
-    db.add(assistant_msg)
-    try:
-        db.commit()
-        db.refresh(assistant_msg)
-    except IntegrityError:
-        db.rollback()
-        if effective_key is None:
-            raise
-        _, winner = _find_turn_messages_by_key(db, situation_id, effective_key)
-        if winner is None:
-            raise
         return ConversationTurnResponse(
             user_message=user_msg_read,
-            assistant_message=ConversationMessageRead.model_validate(winner),
-            idempotent_replay=True,
+            assistant_message=ConversationMessageRead.model_validate(assistant_msg),
+            idempotent_replay=False,
         )
-
-    return ConversationTurnResponse(
-        user_message=user_msg_read,
-        assistant_message=ConversationMessageRead.model_validate(assistant_msg),
-        idempotent_replay=False,
-    )
 
 
 def get_dashboard_summary(db: Session, user: User) -> DashboardResponse:
