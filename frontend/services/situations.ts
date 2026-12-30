@@ -4,6 +4,7 @@ import type {
   SituationContextUpsertRequest,
   SituationCreateRequest,
   SituationDetail,
+  SituationResolveRequest,
   SituationStatus,
   SituationSummary,
   SituationUpdateRequest,
@@ -60,6 +61,21 @@ export function updateSituation(
     API_ENDPOINTS.situations.detail(situationId),
     {
       method: 'PATCH',
+      body: payload,
+      signal,
+    }
+  );
+}
+
+export function resolveSituation(
+  situationId: string,
+  payload: SituationResolveRequest = {},
+  signal?: AbortSignal
+): Promise<SituationDetail> {
+  return apiRequest<SituationDetail, SituationResolveRequest>(
+    API_ENDPOINTS.situations.resolve(situationId),
+    {
+      method: 'POST',
       body: payload,
       signal,
     }

@@ -1,4 +1,5 @@
 export const API_TIMEOUT_MS = 15_000;
+export const AI_REQUEST_TIMEOUT_MS = 50_000;
 export const API_MAX_IDEMPOTENT_RETRIES = 2;
 export const API_RETRY_BASE_DELAY_MS = 400;
 
@@ -32,6 +33,8 @@ export const API_ENDPOINTS = {
     plan: (id: string) => `/situations/${encodeURIComponent(id)}/plan`,
     replan: (id: string) => `/situations/${encodeURIComponent(id)}/replan`,
     followUp: (id: string) => `/situations/${encodeURIComponent(id)}/follow-up`,
+    messages: (id: string) => `/situations/${encodeURIComponent(id)}/messages`,
+    resolve: (id: string) => `/situations/${encodeURIComponent(id)}/resolve`,
     actions: (id: string) => `/situations/${encodeURIComponent(id)}/actions`,
     checkins: (id: string) => `/situations/${encodeURIComponent(id)}/check-ins`,
   },

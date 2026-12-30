@@ -7,12 +7,25 @@ import {
   setAuthCookies,
 } from "@/lib/bffAuth";
 
+function resolveRequestId(req: NextRequest): string {
+  const raw = req.headers.get("X-Request-ID")?.trim();
+  if (raw && /^[A-Za-z0-9._-]{1,64}$/.test(raw)) {
+    return raw;
+  }
+  return crypto.randomUUID().replace(/-/g, "");
+}
+
 async function proxyRequest(
   req: NextRequest,
   context: { params: Promise<{ path: string[] }> }
 ) {
+  const requestId = resolveRequestId(req);
+
   if (req.method !== "GET" && !isSameOrigin(req)) {
-    return NextResponse.json({ detail: "Invalid origin" }, { status: 403 });
+    return NextResponse.json(
+      { detail: "Invalid origin" },
+      { status: 403, headers: { "X-Request-ID": requestId } }
+    );
   }
 
   const { path } = await context.params;
@@ -29,51 +42,84 @@ async function proxyRequest(
       method: req.method,
       headers: {
         "Content-Type": "application/json",
+        "X-Request-ID": requestId,
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body,
+      signal: req.signal,
     });
 
-  let upstream = await callUpstream(accessToken);
+  let refreshedTokens: { access_token: string; refresh_token: string } | null = null;
+  let activeToken = accessToken;
 
-  if (upstream.status === 401 && refreshToken) {
+  if (!activeToken && refreshToken) {
     const refreshRes = await fetch(`${BACKEND_URL}/api/v1/auth/refresh`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-Request-ID": requestId,
+      },
       body: JSON.stringify({ refresh_token: refreshToken }),
+      signal: req.signal,
+    });
+    if (!refreshRes.ok) {
+      const failRes = NextResponse.json(
+        { detail: "Session expired" },
+        { status: 401, headers: { "X-Request-ID": requestId } }
+      );
+      clearAuthCookies(failRes);
+      return failRes;
+    }
+    refreshedTokens = (await refreshRes.json()) as {
+      access_token: string;
+      refresh_token: string;
+    };
+    activeToken = refreshedTokens.access_token;
+  }
+
+  let upstream = await callUpstream(activeToken);
+
+  if (upstream.status === 401 && refreshToken && !refreshedTokens) {
+    const refreshRes = await fetch(`${BACKEND_URL}/api/v1/auth/refresh`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Request-ID": requestId,
+      },
+      body: JSON.stringify({ refresh_token: refreshToken }),
+      signal: req.signal,
     });
 
     if (refreshRes.ok) {
-      const tokens = await refreshRes.json();
-      upstream = await callUpstream(tokens.access_token);
-      const data = await upstream.text();
-      const res = new NextResponse(data, {
-        status: upstream.status,
-        headers: {
-          "Content-Type":
-            upstream.headers.get("Content-Type") || "application/json",
-        },
-      });
-      setAuthCookies(res, tokens.access_token, tokens.refresh_token);
-      return res;
+      refreshedTokens = (await refreshRes.json()) as {
+        access_token: string;
+        refresh_token: string;
+      };
+      upstream = await callUpstream(refreshedTokens.access_token);
+    } else {
+      const failRes = NextResponse.json(
+        { detail: "Session expired" },
+        { status: 401, headers: { "X-Request-ID": requestId } }
+      );
+      clearAuthCookies(failRes);
+      return failRes;
     }
-
-    const failRes = NextResponse.json(
-      { detail: "Session expired" },
-      { status: 401 }
-    );
-    clearAuthCookies(failRes);
-    return failRes;
   }
 
   const data = await upstream.text();
-  return new NextResponse(data, {
+  const upstreamRequestId = upstream.headers.get("X-Request-ID") || requestId;
+  const res = new NextResponse(data, {
     status: upstream.status,
     headers: {
       "Content-Type":
         upstream.headers.get("Content-Type") || "application/json",
+      "X-Request-ID": upstreamRequestId,
     },
   });
+  if (refreshedTokens) {
+    setAuthCookies(res, refreshedTokens.access_token, refreshedTokens.refresh_token);
+  }
+  return res;
 }
 
 export const GET = proxyRequest;

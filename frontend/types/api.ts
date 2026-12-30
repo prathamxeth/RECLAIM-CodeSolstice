@@ -73,12 +73,29 @@ export interface SituationCreateRequest {
   urgency: string;
 }
 
+export type ResolutionOutcome =
+  | 'resolved'
+  | 'partially_resolved'
+  | 'unresolved';
+
 export interface SituationUpdateRequest {
   title?: string | null;
   description?: string | null;
   category?: string | null;
   urgency?: string | null;
   status?: SituationStatus | null;
+  helpfulness_rating?: number | null;
+  resolution_outcome?: ResolutionOutcome | string | null;
+  resolution_feedback?: string | null;
+  resolution_mood?: string | null;
+}
+
+export interface SituationResolveRequest {
+  helpfulness_rating?: number | null;
+  resolution_outcome?: ResolutionOutcome | string | null;
+  resolution_feedback?: string | null;
+  resolution_mood?: string | null;
+  skip_feedback?: boolean;
 }
 
 export interface SituationContextUpsertRequest {
@@ -169,6 +186,44 @@ export interface FollowUpResponse {
   sources: ActionSourceRead[];
 }
 
+export type ConversationRole = 'user' | 'assistant';
+
+export interface ConversationMessagesQuery {
+  limit?: number;
+  after?: string;
+  before?: string;
+}
+
+export interface ConversationMessageCreateRequest {
+  content: string;
+  language_code?: string | null;
+  milestone_action_id?: string | null;
+  idempotency_key?: string | null;
+  client_turn_id?: string | null;
+}
+
+export interface ConversationMessageRead {
+  id: string;
+  situation_id: string;
+  role: ConversationRole;
+  content: string;
+  language_code: string | null;
+  sources: ActionSourceRead[];
+  milestone_action_id: string | null;
+  plan_id: string | null;
+  clarification: string | null;
+  suggested_next_milestone: string | null;
+  plan_update_recommended: boolean;
+  resolution_confirmation_requested: boolean;
+  created_at: string;
+}
+
+export interface ConversationTurnResponse {
+  user_message: ConversationMessageRead;
+  assistant_message: ConversationMessageRead;
+  idempotent_replay: boolean;
+}
+
 export interface RecoveryPlanRead {
   id: string;
   situation_id: string;
@@ -204,6 +259,11 @@ export interface SituationSummary {
   category: string;
   urgency: string;
   status: SituationStatus | string;
+  helpfulness_rating?: number | null;
+  resolution_outcome?: string | null;
+  resolution_feedback?: string | null;
+  resolution_mood?: string | null;
+  resolved_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -216,6 +276,11 @@ export interface SituationDetail {
   category: string;
   urgency: string;
   status: SituationStatus | string;
+  helpfulness_rating?: number | null;
+  resolution_outcome?: string | null;
+  resolution_feedback?: string | null;
+  resolution_mood?: string | null;
+  resolved_at?: string | null;
   created_at: string;
   updated_at: string;
   context: SituationContextRead | null;
@@ -263,6 +328,7 @@ export type ApiErrorCode =
   | 'UNAUTHORIZED'
   | 'FORBIDDEN'
   | 'NOT_FOUND'
+  | 'CONFLICT'
   | 'VALIDATION_ERROR'
   | 'RATE_LIMITED'
   | 'SERVICE_UNAVAILABLE'

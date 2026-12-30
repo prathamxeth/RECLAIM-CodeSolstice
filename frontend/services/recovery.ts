@@ -1,4 +1,4 @@
-import { API_ENDPOINTS } from '../constants/api';
+import { AI_REQUEST_TIMEOUT_MS, API_ENDPOINTS } from '../constants/api';
 import type {
   ActionItemCreateRequest,
   ActionItemRead,
@@ -21,6 +21,7 @@ export function generateRecoveryPlan(
     {
       method: 'POST',
       body: payload,
+      timeoutMs: AI_REQUEST_TIMEOUT_MS,
       signal,
     }
   );
@@ -49,6 +50,7 @@ export function replanRecovery(
     {
       method: 'POST',
       body: payload,
+      timeoutMs: AI_REQUEST_TIMEOUT_MS,
       signal,
     }
   );
@@ -64,6 +66,7 @@ export function followUpSituation(
     {
       method: 'POST',
       body: payload,
+      timeoutMs: AI_REQUEST_TIMEOUT_MS,
       signal,
     }
   );
@@ -79,6 +82,7 @@ export function createAction(
     {
       method: 'POST',
       body: payload,
+      timeoutMs: AI_REQUEST_TIMEOUT_MS,
       signal,
     }
   );

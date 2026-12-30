@@ -83,6 +83,16 @@ export async function analyzeSituation(
   return (await response.json()) as RecoveryPlanResponse;
 }
 
+function isSafeHttpUrl(rawUrl: unknown): rawUrl is string {
+  if (typeof rawUrl !== "string") return false;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export async function sendFollowUpQuestion(
   situationId: string,
   question: string,
@@ -102,8 +112,21 @@ export async function sendFollowUpQuestion(
     throw new Error(`API responded with status ${response.status}`);
   }
 
-  return (await response.json()) as {
+  const data = (await response.json()) as {
     answer: string;
-    sources?: RecoverySource[];
+    sources?: Array<RecoverySource & { snippet?: string }>;
+  };
+  const safeSources = Array.isArray(data.sources)
+    ? data.sources
+        .filter((src) => src && typeof src.title === "string" && isSafeHttpUrl(src.url))
+        .map((src) => ({
+          title: src.title,
+          url: src.url,
+          ...(src.excerpt || src.snippet ? { excerpt: src.excerpt ?? src.snippet } : {}),
+        }))
+    : undefined;
+  return {
+    answer: data.answer,
+    ...(safeSources ? { sources: safeSources } : {}),
   };
 }

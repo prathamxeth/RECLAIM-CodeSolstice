@@ -134,6 +134,8 @@ function mapStatusToErrorCode(status: number): ApiErrorCode {
       return 'NOT_FOUND';
     case 408:
       return 'TIMEOUT';
+    case 409:
+      return 'CONFLICT';
     case 422:
     case 400:
       return 'VALIDATION_ERROR';
