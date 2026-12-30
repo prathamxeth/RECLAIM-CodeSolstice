@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useLocale } from "@/components/LocaleProvider";
 import { SparkMoodPicker } from "@/components/spark/SparkMoodPicker";
+import FadeContent from "@/components/FadeContent";
 import type { SparkMood } from "@/lib/sparkMotion";
 import type { ResolutionOutcome, SituationResolveRequest } from "@/types/api";
 
@@ -45,7 +46,8 @@ export function RecoveryFeedback({
   };
 
   return (
-    <section className="space-y-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
+    <FadeContent blur duration={0.35} trigger="mount">
+      <section className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm sm:p-6">
       <h2 className="font-[family-name:var(--font-serif)] text-2xl text-[var(--text)]">
         {locale === "hi"
           ? "अब आप कैसा महसूस कर रहे हैं?"
@@ -185,6 +187,7 @@ export function RecoveryFeedback({
           {locale === "hi" ? "छोड़ें" : "Skip feedback"}
         </button>
       </div>
-    </section>
+      </section>
+    </FadeContent>
   );
 }
