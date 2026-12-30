@@ -50,7 +50,7 @@ export function ConversationTurnList({ turns }: ConversationTurnListProps) {
                         href={c.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="underline underline-offset-2 hover:text-[var(--primary)]"
+                        className="inline-block max-w-full [overflow-wrap:anywhere] underline underline-offset-2 hover:text-[var(--primary)]"
                       >
                         {c.title || c.url}
                       </a>
