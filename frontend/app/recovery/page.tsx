@@ -10,7 +10,6 @@ import { SparkAvatar } from "@/components/spark/SparkAvatar";
 import { SparkCheckIn } from "@/components/spark/SparkCheckIn";
 import { RecoveryFeedback } from "@/components/spark/RecoveryFeedback";
 import { RecoveryProgress } from "@/components/motion/RecoveryProgress";
-import { useTheme } from "@/components/ThemeProvider";
 import { useLocale } from "@/components/LocaleProvider";
 import { LanguageSelector } from "@/components/voice/LanguageSelector";
 import { VoiceComposer } from "@/components/voice/VoiceComposer";
@@ -60,7 +59,6 @@ const PLAN_STORAGE_KEY = "reclaim_active_plan";
 
 export default function RecoveryPage() {
   const router = useRouter();
-  const { theme, toggleTheme } = useTheme();
   const { locale, messages } = useLocale();
   const reducedMotion = useReducedMotion();
   const abortRef = useRef<AbortController | null>(null);
@@ -376,14 +374,6 @@ export default function RecoveryPage() {
             {messages.common.newSituation}
           </Link>
           <LanguageSelector />
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-            className="min-h-[44px] rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]"
-          >
-            {theme === "dark" ? messages.common.light : messages.common.dark}
-          </button>
         </div>
       </header>
 

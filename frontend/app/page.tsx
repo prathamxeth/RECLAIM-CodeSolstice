@@ -7,13 +7,11 @@ import { motion, useReducedMotion } from "motion/react";
 import { PixelCrossGrid } from "@/components/PixelCrossGrid";
 import { SplashScreen } from "@/components/SplashScreen";
 import { SparkAvatar } from "@/components/spark/SparkAvatar";
-import { useTheme } from "@/components/ThemeProvider";
 import { useLocale } from "@/components/LocaleProvider";
 import { LanguageSelector } from "@/components/voice/LanguageSelector";
 import { EditorialReveal } from "@/components/motion/EditorialReveal";
 
 export default function WelcomePage() {
-  const { theme, toggleTheme } = useTheme();
   const { locale, messages } = useLocale();
   const reducedMotion = useReducedMotion();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -62,15 +60,6 @@ export default function WelcomePage() {
           </div>
 
           <LanguageSelector />
-
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-            className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]"
-          >
-            {theme === "dark" ? messages.common.light : messages.common.dark}
-          </button>
         </div>
       </header>
 

@@ -4,13 +4,11 @@ import React, { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useTheme } from "@/components/ThemeProvider";
 import { useLocale } from "@/components/LocaleProvider";
 import { LanguageSelector } from "@/components/voice/LanguageSelector";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { theme, toggleTheme } = useTheme();
   const { locale, messages } = useLocale();
 
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -85,14 +83,6 @@ export default function LoginPage() {
 
         <div className="flex items-center gap-3">
           <LanguageSelector />
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-            className="min-h-[44px] rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--text)]"
-          >
-            {theme === "dark" ? messages.common.light : messages.common.dark}
-          </button>
         </div>
       </header>
 
