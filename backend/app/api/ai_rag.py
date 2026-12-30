@@ -136,3 +136,36 @@ async def follow_up_adapter(
         return validate_follow_up_citations(raw, chunks)
     except Exception:
         raise HTTPException(status_code=503, detail="ai_service_unavailable")
+
+
+class ConverseRequest(BaseModel):
+    situation: str = Field(min_length=1, max_length=4000)
+    latest_message: str = Field(min_length=1, max_length=2000)
+    history: list[dict[str, str]] = Field(default_factory=list)
+    current_plan: dict | None = None
+    completed_actions: list[str] = Field(default_factory=list)
+    blocked_actions: list[str] = Field(default_factory=list)
+    constraints: list[str] = Field(default_factory=list)
+    language: str = Field(default="en", min_length=2, max_length=16)
+
+
+@router.post("/converse")
+async def ai_service_converse(
+    payload: ConverseRequest,
+    x_api_key: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
+) -> dict:
+    """Context-aware multi-turn conversational recovery endpoint."""
+    _verify_service_key(x_api_key, authorization)
+    from app.ai.rag.pipeline import converse_turn
+
+    return await converse_turn(
+        situation=payload.situation,
+        latest_message=payload.latest_message,
+        history=payload.history,
+        current_plan=payload.current_plan,
+        completed_actions=payload.completed_actions,
+        blocked_actions=payload.blocked_actions,
+        constraints=payload.constraints,
+        language=payload.language,
+    )
