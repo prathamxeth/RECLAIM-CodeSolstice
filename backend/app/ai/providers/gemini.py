@@ -1,4 +1,6 @@
 import asyncio
+from contextlib import contextmanager
+from contextvars import ContextVar
 import json
 import logging
 import os
@@ -11,6 +13,38 @@ logger = logging.getLogger(__name__)
 
 _TRANSIENT_STATUSES = {429, 500, 502, 503, 504}
 _NON_RETRYABLE_STATUSES = {400, 401, 403, 404, 422}
+_REQUEST_DEADLINE_AT: ContextVar[float | None] = ContextVar(
+    "gemini_request_deadline_at",
+    default=None,
+)
+
+
+def get_remaining_request_budget() -> float | None:
+    """Return remaining seconds in the active end-to-end request deadline, if any."""
+    deadline_at = _REQUEST_DEADLINE_AT.get()
+    if deadline_at is None:
+        return None
+    return max(0.0, deadline_at - time.perf_counter())
+
+
+@contextmanager
+def request_deadline_scope(
+    total_budget_seconds: float | None = None,
+    *,
+    response_reserve_seconds: float = 2.0,
+):
+    """Establish a shared end-to-end deadline reserving time for response handling."""
+    raw_budget = (
+        total_budget_seconds
+        if total_budget_seconds is not None
+        else float(os.getenv("GEMINI_DEADLINE_SECONDS", "38.0"))
+    )
+    effective_budget = max(0.0, raw_budget - max(0.0, response_reserve_seconds))
+    token = _REQUEST_DEADLINE_AT.set(time.perf_counter() + effective_budget)
+    try:
+        yield
+    finally:
+        _REQUEST_DEADLINE_AT.reset(token)
 
 
 class GeminiProviderError(RuntimeError):
@@ -54,7 +88,9 @@ async def _post_gemini_with_retry(
     """Execute Gemini REST call with bounded retries (max 2), jitter, and deadline."""
     rid = request_id or uuid.uuid4().hex[:12]
     timeout_s = float(os.getenv("GEMINI_TIMEOUT_SECONDS", "15.0"))
-    deadline_s = float(os.getenv("GEMINI_DEADLINE_SECONDS", "38.0"))
+    env_deadline_s = float(os.getenv("GEMINI_DEADLINE_SECONDS", "38.0"))
+    shared_remaining = get_remaining_request_budget()
+    deadline_s = min(env_deadline_s, shared_remaining) if shared_remaining is not None else env_deadline_s
     max_retries = 2
     started = time.perf_counter()
 

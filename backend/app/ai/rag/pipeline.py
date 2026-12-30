@@ -2,7 +2,11 @@ import logging
 from collections.abc import AsyncIterator
 import httpx
 from app.ai.guardrails.validator import validate_citations, validate_follow_up_citations
-from app.ai.providers.gemini import generate_follow_up_answer, generate_structured_plan
+from app.ai.providers.gemini import (
+    generate_follow_up_answer,
+    generate_structured_plan,
+    request_deadline_scope,
+)
 from app.ai.rag.classifier import classify_situation
 from app.ai.retrieval.hybrid import retrieve_hybrid_chunks
 from app.ai.retrieval.live_search import format_context_blocks
@@ -22,38 +26,39 @@ async def run_rag_stream(situation: str) -> AsyncIterator[dict]:
     }
 
     yield {"stage": "retrieving", "message": "Retrieving relevant knowledge chunks."}
-    chunks, _live_status = await retrieve_hybrid_chunks(
-        situation,
-        top_k=3,
-        category=classification.primary_category,
-    )
-    if not chunks:
-        yield {
-            "stage": "unavailable",
-            "message": "No verified guidance matched this situation.",
-        }
-        return
+    with request_deadline_scope():
+        chunks, _live_status = await retrieve_hybrid_chunks(
+            situation,
+            top_k=3,
+            category=classification.primary_category,
+        )
+        if not chunks:
+            yield {
+                "stage": "unavailable",
+                "message": "No verified guidance matched this situation.",
+            }
+            return
 
-    yield {"stage": "grounding", "message": "Connecting retrieved sources with the situation."}
-    context_blocks = format_context_blocks(chunks)
+        yield {"stage": "grounding", "message": "Connecting retrieved sources with the situation."}
+        context_blocks = format_context_blocks(chunks)
 
-    yield {"stage": "planning", "message": "Organizing prioritized recovery actions."}
-    try:
-        raw_plan = await generate_structured_plan(situation, context_blocks)
-        validated = validate_citations(raw_plan, chunks)
-        yield {"stage": "ready", "plan": validated}
-    except httpx.HTTPStatusError as exc:
-        logger.warning("RAG generation failed with upstream HTTP %s", exc.response.status_code)
-        yield {
-            "stage": "unavailable",
-            "message": "AI generation service is currently unavailable.",
-        }
-    except Exception as exc:
-        logger.warning("RAG generation failed: %s", type(exc).__name__)
-        yield {
-            "stage": "unavailable",
-            "message": "AI generation service is currently unavailable.",
-        }
+        yield {"stage": "planning", "message": "Organizing prioritized recovery actions."}
+        try:
+            raw_plan = await generate_structured_plan(situation, context_blocks)
+            validated = validate_citations(raw_plan, chunks)
+            yield {"stage": "ready", "plan": validated}
+        except httpx.HTTPStatusError as exc:
+            logger.warning("RAG generation failed with upstream HTTP %s", exc.response.status_code)
+            yield {
+                "stage": "unavailable",
+                "message": "AI generation service is currently unavailable.",
+            }
+        except Exception as exc:
+            logger.warning("RAG generation failed: %s", type(exc).__name__)
+            yield {
+                "stage": "unavailable",
+                "message": "AI generation service is currently unavailable.",
+            }
 
 
 async def converse_turn(
@@ -69,30 +74,31 @@ async def converse_turn(
     """Execute a context-aware conversational recovery turn with full multi-turn context."""
     combined_query = f"{situation} {latest_message}".strip()
     classification = classify_situation(combined_query)
-    chunks, _live_status = await retrieve_hybrid_chunks(
-        combined_query,
-        top_k=3,
-        category=classification.primary_category,
-    )
+    with request_deadline_scope():
+        chunks, _live_status = await retrieve_hybrid_chunks(
+            combined_query,
+            top_k=3,
+            category=classification.primary_category,
+        )
 
-    context_blocks = format_context_blocks(chunks)
-    if history:
-        recent = "\n".join(f"{m.get('role', 'user')}: {m.get('content', '')}" for m in history[-6:])
-        context_blocks.append(f"Conversation History:\n{recent}")
-    if completed_actions:
-        context_blocks.append(f"Completed Milestones: {', '.join(completed_actions)}")
-    if blocked_actions:
-        context_blocks.append(f"Blocked Milestones: {', '.join(blocked_actions)}")
-    if constraints:
-        context_blocks.append(f"User Constraints: {', '.join(constraints)}")
-    if current_plan and current_plan.get("summary"):
-        context_blocks.append(f"Current Plan Summary: {current_plan['summary']}")
+        context_blocks = format_context_blocks(chunks)
+        if history:
+            recent = "\n".join(f"{m.get('role', 'user')}: {m.get('content', '')}" for m in history[-6:])
+            context_blocks.append(f"Conversation History:\n{recent}")
+        if completed_actions:
+            context_blocks.append(f"Completed Milestones: {', '.join(completed_actions)}")
+        if blocked_actions:
+            context_blocks.append(f"Blocked Milestones: {', '.join(blocked_actions)}")
+        if constraints:
+            context_blocks.append(f"User Constraints: {', '.join(constraints)}")
+        if current_plan and current_plan.get("summary"):
+            context_blocks.append(f"Current Plan Summary: {current_plan['summary']}")
 
-    raw = await generate_follow_up_answer(
-        situation=situation,
-        question=latest_message,
-        context_blocks=context_blocks,
-    )
+        raw = await generate_follow_up_answer(
+            situation=situation,
+            question=latest_message,
+            context_blocks=context_blocks,
+        )
     validated_citations = validate_follow_up_citations(raw, chunks)
     citations = validated_citations["sources"]
     lower_msg = latest_message.lower()

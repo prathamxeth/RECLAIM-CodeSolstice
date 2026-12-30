@@ -1,4 +1,6 @@
+from dataclasses import replace
 import re
+from app.ai.providers.gemini import get_remaining_request_budget
 from app.ai.rag.chunker import KnowledgeChunk, load_curated_chunks
 from app.ai.retrieval.live_search import (
     LiveSearchConfig,
@@ -98,6 +100,7 @@ async def retrieve_hybrid_chunks(
     request_id: str | None = None,
     config: LiveSearchConfig | None = None,
     provider: LiveSearchProvider | None = None,
+    min_synthesis_budget_seconds: float = 12.0,
 ) -> tuple[list[KnowledgeChunk], LiveSearchResult]:
     """Combine curated RAG retrieval with bounded, opt-in live search grounding."""
     curated = retrieve_relevant_chunks(
@@ -112,6 +115,13 @@ async def retrieve_hybrid_chunks(
 
     if not should_trigger_live_search(curated, query, category=category):
         return curated, LiveSearchResult(status="skipped_curated_sufficient", requests_made=0)
+
+    remaining_budget = get_remaining_request_budget()
+    if remaining_budget is not None:
+        search_budget = remaining_budget - max(0.0, min_synthesis_budget_seconds)
+        if search_budget < 1.5:
+            return curated, LiveSearchResult(status="skipped_budget_insufficient", requests_made=0)
+        cfg = replace(cfg, timeout_seconds=min(cfg.timeout_seconds, search_budget))
 
     active_provider = provider or get_live_search_provider(cfg)
     if active_provider is None:

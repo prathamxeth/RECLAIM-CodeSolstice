@@ -374,3 +374,58 @@ def test_follow_up_adapter_forwards_category_to_hybrid_retrieval(
     assert res.status_code == 200
     assert captured["category"] == "scholarships_exams_applications"
     assert res.json()["sources"][0]["provenance"] == "live_search"
+
+
+@pytest.mark.anyio
+async def test_shared_deadline_skips_live_search_when_budget_insufficient(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.ai.providers.gemini import get_remaining_request_budget, request_deadline_scope
+
+    assert get_remaining_request_budget() is None
+
+    called = False
+
+    class ForbiddenClient:
+        def __init__(self, *args, **kwargs):
+            nonlocal called
+            called = True
+
+    monkeypatch.setattr("app.ai.retrieval.live_search.httpx.AsyncClient", ForbiddenClient)
+    cfg = LiveSearchConfig(enabled=True, gemini_api_key="test-key", timeout_seconds=8.0)
+
+    # 10s total - 2s response reserve = 8s remaining < 12s synthesis reserve + 1.5s min search
+    with request_deadline_scope(total_budget_seconds=10.0, response_reserve_seconds=2.0):
+        chunks, res = await retrieve_hybrid_chunks(
+            "NSP scholarship portal status",
+            category="scholarships_exams_applications",
+            config=cfg,
+        )
+        assert res.status == "skipped_budget_insufficient"
+        assert res.requests_made == 0
+        assert called is False
+        assert isinstance(chunks, list)
+
+    assert get_remaining_request_budget() is None
+
+
+@pytest.mark.anyio
+async def test_shared_deadline_accounts_for_elapsed_retrieval_in_gemini_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.ai.providers.gemini import (
+        GeminiProviderError,
+        _post_gemini_with_retry,
+        request_deadline_scope,
+    )
+
+    # 2.4s total - 2.0s reserve = 0.4s remaining <= 0.5s threshold -> immediate timeout
+    with request_deadline_scope(total_budget_seconds=2.4, response_reserve_seconds=2.0):
+        with pytest.raises(GeminiProviderError) as exc_info:
+            await _post_gemini_with_retry(
+                "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+                "test-key",
+                {"contents": []},
+                "gemini-2.5-flash",
+            )
+        assert exc_info.value.category == "timeout"
