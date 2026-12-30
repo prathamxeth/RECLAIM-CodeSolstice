@@ -12,6 +12,7 @@ import { StatusTransition } from "@/components/motion/StatusTransition";
 import { SparkAvatar } from "@/components/spark/SparkAvatar";
 import { useLocale } from "@/components/LocaleProvider";
 import { LanguageSelector } from "@/components/voice/LanguageSelector";
+import { AccountMenu } from "@/components/AccountMenu";
 import { EditorialReveal } from "@/components/motion/EditorialReveal";
 import BlurText from "@/components/BlurText";
 import { getAnalysisMoodReassurance, loadSavedMood } from "@/lib/emotionalSupport";
@@ -216,6 +217,7 @@ export default function AnalysisPage() {
           </div>
 
           <LanguageSelector />
+          <AccountMenu />
         </div>
       </header>
 

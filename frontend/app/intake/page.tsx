@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
 import { useLocale } from "@/components/LocaleProvider";
 import { LanguageSelector } from "@/components/voice/LanguageSelector";
+import { AccountMenu } from "@/components/AccountMenu";
 import { VoiceComposer } from "@/components/voice/VoiceComposer";
 import { EditorialReveal } from "@/components/motion/EditorialReveal";
 import BlurText from "@/components/BlurText";
@@ -101,6 +102,7 @@ export default function IntakePage() {
           </div>
 
           <LanguageSelector />
+          <AccountMenu />
         </div>
       </header>
 

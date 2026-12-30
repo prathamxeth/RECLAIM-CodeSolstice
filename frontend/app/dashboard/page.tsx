@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale } from "@/components/LocaleProvider";
 import { LanguageSelector } from "@/components/voice/LanguageSelector";
+import { AccountMenu } from "@/components/AccountMenu";
 import { EditorialReveal } from "@/components/motion/EditorialReveal";
 import { SparkReflection } from "@/components/spark/SparkReflection";
 import { loadMoodHistory } from "@/lib/emotionalSupport";
@@ -110,6 +111,7 @@ export default function DashboardPage() {
             {messages.common.newSituation}
           </Link>
           <LanguageSelector />
+          <AccountMenu />
         </div>
       </header>
 

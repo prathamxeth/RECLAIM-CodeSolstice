@@ -12,6 +12,7 @@ import { RecoveryFeedback } from "@/components/spark/RecoveryFeedback";
 import { RecoveryProgress } from "@/components/motion/RecoveryProgress";
 import { useLocale } from "@/components/LocaleProvider";
 import { LanguageSelector } from "@/components/voice/LanguageSelector";
+import { AccountMenu } from "@/components/AccountMenu";
 import { VoiceComposer } from "@/components/voice/VoiceComposer";
 import { VoicePlayback } from "@/components/voice/VoicePlayback";
 import { ResponseReveal } from "@/components/motion/ResponseReveal";
@@ -374,6 +375,7 @@ export default function RecoveryPage() {
             {messages.common.newSituation}
           </Link>
           <LanguageSelector />
+          <AccountMenu />
         </div>
       </header>
 
