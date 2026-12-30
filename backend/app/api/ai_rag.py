@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from app.ai.guardrails.validator import validate_follow_up_citations
 from app.ai.providers.gemini import generate_follow_up_answer
+from app.ai.rag.classifier import classify_situation
 from app.ai.rag.pipeline import run_rag_stream
 from app.ai.retrieval.hybrid import infer_scenario, retrieve_hybrid_chunks
 from app.ai.retrieval.live_search import format_context_blocks
@@ -117,11 +118,14 @@ async def follow_up_adapter(
     authorization: str | None = Header(default=None),
 ) -> dict:
     _verify_service_key(x_api_key, authorization)
+    combined_query = f"{payload.situation} {payload.question}".strip()
     scenario_hint = infer_scenario(payload.situation)
+    classification = classify_situation(combined_query)
     chunks, _live_status = await retrieve_hybrid_chunks(
-        f"{payload.situation} {payload.question}",
+        combined_query,
         top_k=3,
         scenario_hint=scenario_hint,
+        category=classification.primary_category,
     )
     if not chunks:
         raise HTTPException(status_code=503, detail="ai_service_unavailable")

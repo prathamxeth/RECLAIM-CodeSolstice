@@ -324,3 +324,53 @@ async def test_prompt_injection_fencing_and_converse_integration(
     ready = [ev for ev in events if ev.get("stage") == "ready"]
     assert len(ready) == 1
     assert ready[0]["plan"]["actions"][0]["sources"][0]["provenance"] == "live_search"
+
+
+def test_follow_up_adapter_forwards_category_to_hybrid_retrieval(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fastapi.testclient import TestClient
+    from app.ai_main import app
+    from app.ai.rag.chunker import KnowledgeChunk
+    from app.ai.retrieval.live_search import LiveSearchResult
+
+    captured: dict = {}
+
+    async def fake_retrieve_hybrid(query: str, **kwargs):
+        captured["query"] = query
+        captured.update(kwargs)
+        return (
+            [
+                KnowledgeChunk(
+                    id="live-0",
+                    scenario="live-search",
+                    source_title="Official NSP Grievance",
+                    publisher="scholarships.gov.in",
+                    source_url="https://scholarships.gov.in/",
+                    retrieved_at="2026-12-30T00:00:00Z",
+                    content="Submit grievance with application reference.",
+                )
+            ],
+            LiveSearchResult(status="ok", requests_made=1),
+        )
+
+    async def fake_follow_up(situation: str, question: str, context_blocks: list[str]) -> dict:
+        return {
+            "answer": "Use the NSP grievance portal.",
+            "cited_urls": ["https://scholarships.gov.in/"],
+        }
+
+    monkeypatch.setattr("app.api.ai_rag.retrieve_hybrid_chunks", fake_retrieve_hybrid)
+    monkeypatch.setattr("app.api.ai_rag.generate_follow_up_answer", fake_follow_up)
+
+    client = TestClient(app)
+    res = client.post(
+        "/follow-up",
+        json={
+            "situation": "My scholarship application portal failed.",
+            "question": "Where do I file a grievance?",
+        },
+    )
+    assert res.status_code == 200
+    assert captured["category"] == "scholarships_exams_applications"
+    assert res.json()["sources"][0]["provenance"] == "live_search"
