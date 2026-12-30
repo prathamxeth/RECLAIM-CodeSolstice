@@ -13,6 +13,7 @@ import { SparkAvatar } from "@/components/spark/SparkAvatar";
 import { useLocale } from "@/components/LocaleProvider";
 import { LanguageSelector } from "@/components/voice/LanguageSelector";
 import { EditorialReveal } from "@/components/motion/EditorialReveal";
+import BlurText from "@/components/BlurText";
 import { getAnalysisMoodReassurance, loadSavedMood } from "@/lib/emotionalSupport";
 import type { SparkActivity, SparkMood } from "@/lib/sparkMotion";
 import { PETERIK_EASE, softFadeUp } from "@/lib/motion";
@@ -221,9 +222,13 @@ export default function AnalysisPage() {
       {/* Main Analysis Content */}
       <main className="mx-auto my-auto flex w-full max-w-2xl flex-col items-start py-10 sm:py-14">
         <EditorialReveal>
-          <h1 className="font-[family-name:var(--font-serif)] text-4xl leading-[1.12] tracking-tight text-[var(--text)] sm:text-5xl">
-            {messages.analysis.headline}
-          </h1>
+          <BlurText
+            text={messages.analysis.headline}
+            delay={40}
+            animateBy="words"
+            direction="top"
+            className="font-[family-name:var(--font-serif)] text-4xl leading-[1.12] tracking-tight text-[var(--text)] sm:text-5xl"
+          />
         </EditorialReveal>
 
         <motion.p
