@@ -3,10 +3,12 @@
 import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
 import { AnalysisPixelMatrix } from "@/components/AnalysisPixelMatrix";
 import { SparkAvatar } from "@/components/spark/SparkAvatar";
 import { SparkCheckIn } from "@/components/spark/SparkCheckIn";
+import { RecoveryFeedback } from "@/components/spark/RecoveryFeedback";
 import { RecoveryProgress } from "@/components/motion/RecoveryProgress";
 import { useTheme } from "@/components/ThemeProvider";
 import { useLocale } from "@/components/LocaleProvider";
@@ -15,6 +17,10 @@ import { VoiceComposer } from "@/components/voice/VoiceComposer";
 import { VoicePlayback } from "@/components/voice/VoicePlayback";
 import { ResponseReveal } from "@/components/motion/ResponseReveal";
 import { CompletionSpark } from "@/components/motion/CompletionSpark";
+import {
+  ConversationTurnList,
+  type ConversationTurn,
+} from "@/components/recovery/ConversationTurnList";
 import {
   buildNextStepSpeechText,
   selectNextAction,
@@ -36,6 +42,7 @@ import {
 const PLAN_STORAGE_KEY = "reclaim_active_plan";
 
 export default function RecoveryPage() {
+  const router = useRouter();
   const { theme, toggleTheme } = useTheme();
   const { locale, messages } = useLocale();
   const reducedMotion = useReducedMotion();
@@ -51,6 +58,7 @@ export default function RecoveryPage() {
     Array<{ title?: string; url?: string; snippet?: string; excerpt?: string }>
   >([]);
   const [sparkActionId, setSparkActionId] = useState<string | null>(null);
+  const [conversationTurns, setConversationTurns] = useState<ConversationTurn[]>([]);
   const [mood, setMood] = useState<SparkMood | null>(null);
   const [viewFullPlan, setViewFullPlan] = useState(false);
 
@@ -193,6 +201,16 @@ export default function RecoveryPage() {
       );
       setFollowUpAnswer(res.answer);
       setFollowUpSources(res.sources ?? []);
+      setConversationTurns((prev) => [
+        ...prev,
+        { id: `u-${Date.now()}`, role: "user", content: trimmed },
+        {
+          id: `a-${Date.now()}`,
+          role: "assistant",
+          content: res.answer,
+          citations: res.sources ?? [],
+        },
+      ]);
       setFollowUp("");
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
@@ -593,6 +611,7 @@ export default function RecoveryPage() {
                   </div>
                 )}
 
+                <ConversationTurnList turns={conversationTurns} />
                 {followUpAnswer && (
                   <ResponseReveal>
                     <div className="space-y-3 border-t border-[var(--border)] pt-4 text-sm leading-relaxed text-[var(--text)]">
@@ -625,6 +644,18 @@ export default function RecoveryPage() {
                       <VoicePlayback text={followUpAnswer} />
                     </div>
                   </ResponseReveal>
+                )}
+
+                {plan.status === "resolved" && (
+                  <RecoveryFeedback
+                    initialMood={mood}
+                    onContinueRecovery={() =>
+                      setPlan((prev) =>
+                        prev ? { ...prev, status: "active" } : prev
+                      )
+                    }
+                    onSkip={() => router.push("/dashboard")}
+                  />
                 )}
 
                 <SparkCheckIn
