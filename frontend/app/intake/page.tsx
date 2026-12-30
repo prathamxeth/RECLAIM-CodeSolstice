@@ -110,6 +110,7 @@ export default function IntakePage() {
       <main className="mx-auto my-auto flex w-full max-w-2xl flex-col items-start py-10 sm:py-14">
         <EditorialReveal>
           <BlurText
+            as="h1"
             text={messages.intake.headline}
             delay={40}
             animateBy="words"

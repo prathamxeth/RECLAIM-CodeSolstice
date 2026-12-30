@@ -85,6 +85,7 @@ export default function WelcomePage() {
 
         <EditorialReveal>
           <BlurText
+            as="h1"
             text={messages.welcome.headline}
             delay={45}
             animateBy="words"
