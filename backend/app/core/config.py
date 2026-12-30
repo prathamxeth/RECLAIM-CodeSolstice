@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     sarvam_tts_speaker: str = "shubh_enhi_ads"
     sarvam_tts_codec: str = "wav"
     sarvam_tts_sample_rate: int = 22050
+    live_search_enabled: bool = False
+    live_search_provider: str = "gemini"
+    live_search_timeout_seconds: float = 8.0
+    live_search_max_requests_per_turn: int = 1
+    live_search_max_results: int = 3
 
     model_config = SettingsConfigDict(
         env_file=".env",
