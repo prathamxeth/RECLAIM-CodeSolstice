@@ -88,8 +88,7 @@ export async function POST(req: NextRequest) {
     return attachRefreshedCookies(res, forwarded.refreshedTokens);
   }
 
-  const audioBuffer = await forwarded.upstream.arrayBuffer();
-  const res = new NextResponse(audioBuffer, {
+  const res = new NextResponse(forwarded.upstream.body, {
     status: forwarded.upstream.status,
     headers: {
       "Content-Type":
