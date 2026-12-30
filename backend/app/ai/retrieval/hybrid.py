@@ -1,5 +1,14 @@
 import re
 from app.ai.rag.chunker import KnowledgeChunk, load_curated_chunks
+from app.ai.retrieval.live_search import (
+    LiveSearchConfig,
+    LiveSearchProvider,
+    LiveSearchResult,
+    evidences_to_knowledge_chunks,
+    get_live_search_provider,
+    sanitize_search_query,
+    should_trigger_live_search,
+)
 
 _STOPWORDS = {
     "i",
@@ -77,3 +86,54 @@ def retrieve_relevant_chunks(
 
     scored.sort(key=lambda item: item[0], reverse=True)
     return [chunk for _, chunk in scored[:top_k]]
+
+
+async def retrieve_hybrid_chunks(
+    query: str,
+    *,
+    top_k: int = 3,
+    chunks: list[KnowledgeChunk] | None = None,
+    scenario_hint: str | None = None,
+    category: str | None = None,
+    request_id: str | None = None,
+    config: LiveSearchConfig | None = None,
+    provider: LiveSearchProvider | None = None,
+) -> tuple[list[KnowledgeChunk], LiveSearchResult]:
+    """Combine curated RAG retrieval with bounded, opt-in live search grounding."""
+    curated = retrieve_relevant_chunks(
+        query,
+        top_k=top_k,
+        chunks=chunks,
+        scenario_hint=scenario_hint,
+    )
+    cfg = config or LiveSearchConfig.from_env()
+    if not cfg.enabled or cfg.max_requests_per_turn < 1:
+        return curated, LiveSearchResult(status="disabled", requests_made=0)
+
+    if not should_trigger_live_search(curated, query, category=category):
+        return curated, LiveSearchResult(status="skipped_curated_sufficient", requests_made=0)
+
+    active_provider = provider or get_live_search_provider(cfg)
+    if active_provider is None:
+        return curated, LiveSearchResult(status="disabled", requests_made=0)
+
+    safe_query = sanitize_search_query(query, category=category)
+    if not safe_query:
+        return curated, LiveSearchResult(status="no_results", requests_made=0)
+
+    live_res = await active_provider.search(
+        safe_query,
+        max_results=cfg.max_results,
+        request_id=request_id,
+    )
+    if live_res.status != "ok" or not live_res.evidences:
+        return curated, live_res
+
+    curated_urls = {c.source_url for c in curated}
+    live_chunks = [
+        c
+        for c in evidences_to_knowledge_chunks(live_res.evidences)
+        if c.source_url not in curated_urls
+    ]
+    merged = (curated + live_chunks)[: top_k + cfg.max_results]
+    return merged, live_res
