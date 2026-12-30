@@ -371,6 +371,13 @@ def sanitize_search_query(
     return combined[:max_len].strip()
 
 
+_CURATED_CATEGORIES = {
+    "digital_device_recovery",
+    "academic_difficulties",
+    "travel_disruption",
+}
+
+
 def should_trigger_live_search(
     curated_chunks: list[KnowledgeChunk],
     query: str,
@@ -380,15 +387,11 @@ def should_trigger_live_search(
     """Return True only when curated RAG is empty or external/current info is needed."""
     if not curated_chunks:
         return True
+    if category and category not in _CURATED_CATEGORIES:
+        return True
     lower = (query or "").lower()
     needs_fresh = any(kw in lower for kw in _FRESHNESS_KEYWORDS)
     if needs_fresh and len(curated_chunks) < 2:
-        return True
-    if category and category not in {
-        "digital_device_recovery",
-        "academic_difficulties",
-        "travel_disruption",
-    } and len(curated_chunks) < 2:
         return True
     return False
 
