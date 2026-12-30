@@ -145,22 +145,6 @@ export default function IntakePage() {
           </div>
         </motion.div>
 
-        {/* Primary Submit Button */}
-        <div className="mt-4 flex w-full items-center justify-end">
-          <button
-            type="button"
-            disabled={submitting || !situation.trim()}
-            onClick={() => submitSituation(situation)}
-            className="min-h-[44px] rounded-full bg-[var(--primary)] px-6 py-2.5 text-sm font-medium text-white shadow-sm transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            {submitting
-              ? locale === "hi"
-                ? "आगे बढ़ रहे हैं..."
-                : "Analyzing..."
-              : `${messages.common.submit} →`}
-          </button>
-        </div>
-
         {/* Selectable Emotional & Practical Example Pills */}
         <motion.div
           initial={reducedMotion ? false : softFadeUp.initial}

@@ -130,9 +130,9 @@ export function VoiceComposer({
             type="button"
             disabled={disabled || !value.trim()}
             onClick={() => onSubmit(value)}
-            className="min-h-[44px] rounded-md bg-[var(--accent-cobalt)] px-4 py-2 text-xs font-medium text-white disabled:opacity-50"
+            className="min-h-[44px] shrink-0 rounded-full bg-[var(--primary)] px-5 py-2 text-xs font-medium text-white shadow-sm transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-45"
           >
-            {messages.common.submit}
+            {messages.common.submit} →
           </button>
         </div>
       )}
