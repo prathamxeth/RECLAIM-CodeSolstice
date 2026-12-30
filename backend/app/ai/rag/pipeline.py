@@ -57,17 +57,34 @@ async def run_rag_stream(situation: str) -> AsyncIterator[dict]:
 async def converse_turn(
     situation: str,
     latest_message: str,
+    history: list[dict[str, str]] | None = None,
+    current_plan: dict | None = None,
     completed_actions: list[str] | None = None,
     blocked_actions: list[str] | None = None,
+    constraints: list[str] | None = None,
     language: str = "en",
 ) -> dict:
-    """Execute a context-aware conversational recovery turn."""
-    classification = classify_situation(f"{situation} {latest_message}")
-    chunks = retrieve_relevant_chunks(f"{situation} {latest_message}", top_k=3)
+    """Execute a context-aware conversational recovery turn with full multi-turn context."""
+    combined_query = f"{situation} {latest_message}".strip()
+    classification = classify_situation(combined_query)
+    chunks = retrieve_relevant_chunks(combined_query, top_k=3)
+
     context_blocks = [
         f"- [{c.source_title}]({c.source_url}) ({c.publisher}): {c.content}"
         for c in chunks
     ]
+    if history:
+        recent = "\n".join(f"{m.get('role', 'user')}: {m.get('content', '')}" for m in history[-6:])
+        context_blocks.append(f"Conversation History:\n{recent}")
+    if completed_actions:
+        context_blocks.append(f"Completed Milestones: {', '.join(completed_actions)}")
+    if blocked_actions:
+        context_blocks.append(f"Blocked Milestones: {', '.join(blocked_actions)}")
+    if constraints:
+        context_blocks.append(f"User Constraints: {', '.join(constraints)}")
+    if current_plan and current_plan.get("summary"):
+        context_blocks.append(f"Current Plan Summary: {current_plan['summary']}")
+
     raw = await generate_follow_up_answer(
         situation=situation,
         question=latest_message,
@@ -79,7 +96,19 @@ async def converse_turn(
         for u in raw.get("cited_urls", [])
         if u in allowed
     ]
-    needs_replan = bool(blocked_actions)
+    lower_msg = latest_message.lower()
+    needs_replan = bool(blocked_actions) or any(
+        kw in lower_msg for kw in ("didn't work", "did not work", "failed", "cannot access", "can't access")
+    )
+    needs_resolution_confirmation = any(
+        kw in lower_msg for kw in ("resolved", "fixed", "sorted", "all done")
+    )
+    clarification_question = (
+        "Which portal or payment method failed, and do you have a transaction reference?"
+        if classification.primary_category == "scholarships_exams_applications" and "payment" in lower_msg
+        else None
+    )
+
     return {
         "acknowledgment": (
             "I hear you. Let's focus on what's safest right now."
@@ -87,11 +116,12 @@ async def converse_turn(
             else "Got it. Let's take the next step from here."
         ),
         "response": raw.get("answer", ""),
-        "clarification_question": None,
+        "clarification_question": clarification_question,
         "suggested_next_action": None,
         "citations": citations,
         "needs_replan": needs_replan,
-        "ask_resolution_confirm": False,
+        "needs_resolution_confirmation": needs_resolution_confirmation,
+        "ask_resolution_confirm": needs_resolution_confirmation,
         "category": classification.primary_category,
         "urgency": classification.urgency,
         "safety_concern": classification.safety_concern,
