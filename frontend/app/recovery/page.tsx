@@ -38,6 +38,23 @@ import {
   sendFollowUpQuestion,
   type RecoveryPlanResponse,
 } from "@/lib/recoveryApi";
+import {
+  listConversationMessages,
+  resolveLogicalTurnState,
+  sendConversationMessage,
+  type LogicalTurnState,
+} from "@/services/conversation";
+import { resolveSituation } from "@/services/situations";
+import type { ActionSourceRead, SituationResolveRequest } from "@/types/api";
+
+function mapConversationSources(sources?: ActionSourceRead[] | null) {
+  if (!Array.isArray(sources)) return [];
+  return sources.map((s) => ({
+    title: s.title ?? undefined,
+    url: s.url ?? undefined,
+    excerpt: s.excerpt ?? s.snippet ?? undefined,
+  }));
+}
 
 const PLAN_STORAGE_KEY = "reclaim_active_plan";
 
@@ -61,6 +78,9 @@ export default function RecoveryPage() {
   const [conversationTurns, setConversationTurns] = useState<ConversationTurn[]>([]);
   const [mood, setMood] = useState<SparkMood | null>(null);
   const [viewFullPlan, setViewFullPlan] = useState(false);
+  const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
+  const logicalTurnRef = useRef<LogicalTurnState | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -85,9 +105,10 @@ export default function RecoveryPage() {
     let cancelled = false;
     (async () => {
       try {
-        const [sitRes, ciRes] = await Promise.all([
+        const [sitRes, ciRes, messages] = await Promise.all([
           fetch(`/api/proxy/situations/${id}`),
           fetch(`/api/proxy/situations/${id}/check-ins`),
+          listConversationMessages(id).catch(() => null),
         ]);
         if (!cancelled && sitRes.ok) {
           const detail = await sitRes.json();
@@ -118,6 +139,18 @@ export default function RecoveryPage() {
             setMood(checkIns[0].mood);
             saveMood(checkIns[0].mood, id);
           }
+        }
+        if (!cancelled && Array.isArray(messages)) {
+          setConversationTurns(
+            messages.map((m) => ({
+              id: m.id,
+              role: m.role,
+              content: m.content,
+              citations: mapConversationSources(m.sources),
+              clarification: m.clarification ?? undefined,
+              suggestedNextStep: m.suggested_next_milestone ?? undefined,
+            }))
+          );
         }
       } catch {
         // preserve recovery access if hydration fails
@@ -194,21 +227,61 @@ export default function RecoveryPage() {
     setFollowUpError(null);
 
     try {
-      const res = await sendFollowUpQuestion(
+      if (plan.isDevFixture || !isCanonicalUuid(plan.id)) {
+        const res = await sendFollowUpQuestion(
+          plan.id,
+          trimmed,
+          controller.signal
+        );
+        setFollowUpAnswer(res.answer);
+        setFollowUpSources(res.sources ?? []);
+        setConversationTurns((prev) => [
+          ...prev,
+          { id: `u-${Date.now()}`, role: "user", content: trimmed },
+          {
+            id: `a-${Date.now()}`,
+            role: "assistant",
+            content: res.answer,
+            citations: res.sources ?? [],
+          },
+        ]);
+        setFollowUp("");
+        return;
+      }
+
+      const turnState = resolveLogicalTurnState(logicalTurnRef.current, trimmed);
+      logicalTurnRef.current = turnState;
+
+      const res = await sendConversationMessage(
         plan.id,
-        trimmed,
+        {
+          content: turnState.trimmedContent,
+          language_code: locale,
+          idempotency_key: turnState.idempotencyKey,
+        },
         controller.signal
       );
-      setFollowUpAnswer(res.answer);
-      setFollowUpSources(res.sources ?? []);
+
+      logicalTurnRef.current = null;
+      const assistantSources = mapConversationSources(res.assistant_message.sources);
+      setFollowUpAnswer(res.assistant_message.content);
+      setFollowUpSources(assistantSources);
       setConversationTurns((prev) => [
         ...prev,
-        { id: `u-${Date.now()}`, role: "user", content: trimmed },
         {
-          id: `a-${Date.now()}`,
-          role: "assistant",
-          content: res.answer,
-          citations: res.sources ?? [],
+          id: res.user_message.id,
+          role: res.user_message.role,
+          content: res.user_message.content,
+          citations: mapConversationSources(res.user_message.sources),
+        },
+        {
+          id: res.assistant_message.id,
+          role: res.assistant_message.role,
+          content: res.assistant_message.content,
+          citations: assistantSources,
+          clarification: res.assistant_message.clarification ?? undefined,
+          suggestedNextStep:
+            res.assistant_message.suggested_next_milestone ?? undefined,
         },
       ]);
       setFollowUp("");
@@ -649,6 +722,38 @@ export default function RecoveryPage() {
                 {plan.status === "resolved" && (
                   <RecoveryFeedback
                     initialMood={mood}
+                    submitting={feedbackSubmitting}
+                    error={feedbackError}
+                    onSubmitFeedback={async (payload: SituationResolveRequest) => {
+                      if (plan.isDevFixture || !isCanonicalUuid(plan.id)) {
+                        const nextStatus =
+                          payload.resolution_outcome === "resolved"
+                            ? "resolved"
+                            : "active";
+                        setPlan((prev) =>
+                          prev ? { ...prev, status: nextStatus } : prev
+                        );
+                        return;
+                      }
+                      setFeedbackSubmitting(true);
+                      setFeedbackError(null);
+                      try {
+                        const updated = await resolveSituation(plan.id, payload);
+                        const nextStatus =
+                          updated.status === "resolved" ? "resolved" : "active";
+                        setPlan((prev) =>
+                          prev ? { ...prev, status: nextStatus } : prev
+                        );
+                      } catch {
+                        setFeedbackError(
+                          locale === "hi"
+                            ? "प्रतिक्रिया सहेजी नहीं जा सकी। कृपया पुनः प्रयास करें।"
+                            : "Could not save your feedback. Please try again."
+                        );
+                      } finally {
+                        setFeedbackSubmitting(false);
+                      }
+                    }}
                     onContinueRecovery={() =>
                       setPlan((prev) =>
                         prev ? { ...prev, status: "active" } : prev
