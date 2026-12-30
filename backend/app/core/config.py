@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     live_search_timeout_seconds: float = 8.0
     live_search_max_requests_per_turn: int = 1
     live_search_max_results: int = 3
+    tavily_api_key: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",

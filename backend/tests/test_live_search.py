@@ -429,3 +429,208 @@ async def test_shared_deadline_accounts_for_elapsed_retrieval_in_gemini_call(
                 "gemini-2.5-flash",
             )
         assert exc_info.value.category == "timeout"
+
+
+def test_tavily_provider_selection_and_missing_key_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.ai.retrieval.live_search import (
+        GeminiLiveSearchProvider,
+        TavilyLiveSearchProvider,
+        get_live_search_provider,
+    )
+
+    monkeypatch.setenv("LIVE_SEARCH_ENABLED", "false")
+    monkeypatch.setenv("LIVE_SEARCH_PROVIDER", "tavily")
+    assert get_live_search_provider() is None
+
+    monkeypatch.setenv("LIVE_SEARCH_ENABLED", "true")
+    monkeypatch.setenv("TAVILY_API_KEY", "tvly-test-key")
+    provider = get_live_search_provider()
+    assert isinstance(provider, TavilyLiveSearchProvider)
+
+    monkeypatch.setenv("LIVE_SEARCH_PROVIDER", "gemini")
+    assert isinstance(get_live_search_provider(), GeminiLiveSearchProvider)
+
+
+@pytest.mark.anyio
+async def test_tavily_basic_search_payload_citations_and_privacy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.ai.retrieval.live_search import TavilyLiveSearchProvider
+
+    captured_request: dict = {}
+
+    class FakeResponse:
+        status_code = 200
+
+        def json(self):
+            return {
+                "results": [
+                    {
+                        "title": "National Scholarship Portal Grievance",
+                        "url": "https://scholarships.gov.in/grievance",
+                        "content": "File your scholarship payment grievance with your application ID.",
+                        "score": 0.94,
+                    },
+                    {
+                        "title": "Duplicate URL",
+                        "url": "https://scholarships.gov.in/grievance",
+                        "content": "Duplicate entry should be ignored.",
+                    },
+                    {
+                        "title": "Unsafe link",
+                        "url": "javascript:alert(1)",
+                        "content": "Malicious",
+                    },
+                ]
+            }
+
+    class FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            captured_request["timeout"] = kwargs.get("timeout")
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, url: str, headers: dict, json: dict):
+            captured_request["url"] = url
+            captured_request["headers"] = headers
+            captured_request["json"] = json
+            return FakeResponse()
+
+    monkeypatch.setattr("app.ai.retrieval.live_search.httpx.AsyncClient", FakeAsyncClient)
+    cfg = LiveSearchConfig(
+        enabled=True,
+        provider="tavily",
+        tavily_api_key="tvly-secret-test",
+        timeout_seconds=8.0,
+        max_results=3,
+    )
+    provider = TavilyLiveSearchProvider(cfg)
+
+    chunks, res = await retrieve_hybrid_chunks(
+        "My email is a@b.com and phone +91 9876543210, NSP scholarship payment failed",
+        category="scholarships_exams_applications",
+        config=cfg,
+        provider=provider,
+    )
+    assert res.status == "ok"
+    assert res.requests_made == 1
+    assert captured_request["url"] == "https://api.tavily.com/search"
+    assert captured_request["headers"]["Authorization"] == "Bearer tvly-secret-test"
+    assert captured_request["json"]["search_depth"] == "basic"
+    assert captured_request["json"]["max_results"] == 3
+    assert captured_request["json"]["include_answer"] is False
+    assert captured_request["json"]["include_raw_content"] is False
+    assert captured_request["json"]["include_images"] is False
+    assert captured_request["json"]["auto_parameters"] is False
+    assert "a@b.com" not in captured_request["json"]["query"]
+    assert "9876543210" not in captured_request["json"]["query"]
+
+    validated = validate_follow_up_citations(
+        {
+            "answer": "Submit a grievance on NSP.",
+            "cited_urls": [
+                "https://scholarships.gov.in/grievance",
+                "https://fabricated.example.com",
+            ],
+        },
+        chunks,
+    )
+    assert len(validated["sources"]) == 1
+    assert validated["sources"][0]["provenance"] == "live_search"
+    assert validated["sources"][0]["title"] == "National Scholarship Portal Grievance"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("status_code", "expected_category"),
+    [
+        (401, "invalid_credentials"),
+        (403, "invalid_credentials"),
+        (429, "rate_limit"),
+        (432, "quota_exhausted"),
+        (433, "quota_exhausted"),
+        (503, "provider_overload"),
+    ],
+)
+async def test_tavily_error_and_quota_exhaustion_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+    status_code: int,
+    expected_category: str,
+) -> None:
+    from app.ai.retrieval.live_search import TavilyLiveSearchProvider
+
+    class FakeResponse:
+        def __init__(self, code: int):
+            self.status_code = code
+
+    class FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, *args, **kwargs):
+            return FakeResponse(status_code)
+
+    monkeypatch.setattr("app.ai.retrieval.live_search.httpx.AsyncClient", FakeAsyncClient)
+    cfg = LiveSearchConfig(enabled=True, provider="tavily", tavily_api_key="tvly-test")
+    provider = TavilyLiveSearchProvider(cfg)
+
+    direct = await provider.search("scholarship helpline")
+    assert direct.status == "error"
+    assert direct.error_category == expected_category
+
+    # Missing key returns invalid_credentials without calling HTTPX
+    missing_provider = TavilyLiveSearchProvider(
+        LiveSearchConfig(enabled=True, provider="tavily", tavily_api_key="")
+    )
+    missing_res = await missing_provider.search("scholarship helpline")
+    assert missing_res.status == "error"
+    assert missing_res.error_category == "invalid_credentials"
+    assert missing_res.requests_made == 0
+
+    # Curated RAG fallback remains intact on Tavily failure
+    chunks, hybrid_res = await retrieve_hybrid_chunks(
+        "I lost my phone and SIM",
+        config=cfg,
+        provider=provider,
+    )
+    assert any(c.scenario == "lost-phone" for c in chunks)
+    assert hybrid_res.status in {"skipped_curated_sufficient", "error"}
+
+
+@pytest.mark.anyio
+async def test_tavily_respects_shared_deadline_budget(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.ai.providers.gemini import request_deadline_scope
+
+    called = False
+
+    class ForbiddenClient:
+        def __init__(self, *args, **kwargs):
+            nonlocal called
+            called = True
+
+    monkeypatch.setattr("app.ai.retrieval.live_search.httpx.AsyncClient", ForbiddenClient)
+    cfg = LiveSearchConfig(enabled=True, provider="tavily", tavily_api_key="tvly-test")
+
+    with request_deadline_scope(total_budget_seconds=10.0, response_reserve_seconds=2.0):
+        _chunks, res = await retrieve_hybrid_chunks(
+            "NSP scholarship portal status",
+            category="scholarships_exams_applications",
+            config=cfg,
+        )
+        assert res.status == "skipped_budget_insufficient"
+        assert res.requests_made == 0
+        assert called is False

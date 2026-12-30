@@ -100,6 +100,7 @@ class LiveSearchConfig:
     max_results: int = 3
     gemini_model: str = _DEFAULT_GEMINI_MODEL
     gemini_api_key: str = ""
+    tavily_api_key: str = ""
 
     @classmethod
     def from_env(cls) -> "LiveSearchConfig":
@@ -114,6 +115,7 @@ class LiveSearchConfig:
             max_results=_parse_int(os.getenv("LIVE_SEARCH_MAX_RESULTS"), default=3, minimum=1, maximum=5),
             gemini_model=(os.getenv("GEMINI_MODEL") or _DEFAULT_GEMINI_MODEL).strip() or _DEFAULT_GEMINI_MODEL,
             gemini_api_key=(os.getenv("GEMINI_API_KEY") or "").strip(),
+            tavily_api_key=(os.getenv("TAVILY_API_KEY") or "").strip(),
         )
 
 
@@ -157,6 +159,8 @@ class LiveSearchProvider(Protocol):
 def _categorize_http_error(status_code: int) -> str:
     if status_code in (401, 403):
         return "invalid_credentials"
+    if status_code in (432, 433):
+        return "quota_exhausted"
     if status_code == 429:
         return "rate_limit"
     if status_code in (500, 502, 503, 504):
@@ -340,15 +344,172 @@ class GeminiLiveSearchProvider:
         )
 
 
+def _extract_tavily_evidences(
+    data: dict[str, Any],
+    max_results: int,
+) -> list[LiveSearchEvidence]:
+    """Extract and validate Tavily search results into LiveSearchEvidence items."""
+    raw_results = data.get("results")
+    if not isinstance(raw_results, list):
+        return []
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    evidences: list[LiveSearchEvidence] = []
+    seen_urls: set[str] = set()
+
+    for item in raw_results:
+        if not isinstance(item, dict):
+            continue
+        url = str(item.get("url") or "").strip()
+        if not is_safe_http_url(url) or url in seen_urls:
+            continue
+        seen_urls.add(url)
+
+        parsed = urlparse(url)
+        domain = parsed.netloc.lower()
+        title = _sanitize_snippet(str(item.get("title") or domain), max_len=140) or domain
+        content = _sanitize_snippet(str(item.get("content") or ""), max_len=240)
+        snippet = content or f"Live web search result from {domain}."
+
+        evidences.append(
+            LiveSearchEvidence(
+                title=title,
+                url=url,
+                snippet=snippet,
+                publisher=domain,
+                retrieved_at=now_iso,
+                provenance="live_search",
+            )
+        )
+        if len(evidences) >= max_results:
+            break
+
+    return evidences
+
+
+class TavilyLiveSearchProvider:
+    """Tavily REST basic search adapter using existing HTTPX client."""
+
+    _SEARCH_URL = "https://api.tavily.com/search"
+
+    def __init__(self, config: LiveSearchConfig) -> None:
+        self._config = config
+
+    async def search(
+        self,
+        query: str,
+        *,
+        max_results: int = 3,
+        request_id: str | None = None,
+    ) -> LiveSearchResult:
+        rid = request_id or uuid.uuid4().hex[:12]
+        if not self._config.enabled:
+            return LiveSearchResult(status="disabled", requests_made=0)
+
+        clean_query = re.sub(r"\s+", " ", query or "").strip()
+        if not clean_query:
+            return LiveSearchResult(status="no_results", requests_made=0)
+
+        if not self._config.tavily_api_key:
+            logger.warning(
+                "live_search provider=tavily request_id=%s status=error category=invalid_credentials",
+                rid,
+            )
+            return LiveSearchResult(
+                status="error",
+                error_category="invalid_credentials",
+                requests_made=0,
+            )
+
+        bounded_max = min(3, max(1, max_results))
+        payload = {
+            "query": clean_query,
+            "search_depth": "basic",
+            "max_results": bounded_max,
+            "include_answer": False,
+            "include_raw_content": False,
+            "include_images": False,
+            "auto_parameters": False,
+        }
+
+        try:
+            async with httpx.AsyncClient(timeout=self._config.timeout_seconds) as client:
+                res = await client.post(
+                    self._SEARCH_URL,
+                    headers={
+                        "Authorization": f"Bearer {self._config.tavily_api_key}",
+                        "Content-Type": "application/json",
+                    },
+                    json=payload,
+                )
+        except httpx.TimeoutException:
+            logger.warning(
+                "live_search provider=tavily request_id=%s status=error category=timeout",
+                rid,
+            )
+            return LiveSearchResult(status="error", error_category="timeout", requests_made=1)
+        except httpx.RequestError:
+            logger.warning(
+                "live_search provider=tavily request_id=%s status=error category=network_error",
+                rid,
+            )
+            return LiveSearchResult(status="error", error_category="network_error", requests_made=1)
+
+        if res.status_code >= 400:
+            category = _categorize_http_error(res.status_code)
+            logger.warning(
+                "live_search provider=tavily request_id=%s status=error http_status=%s category=%s",
+                rid,
+                res.status_code,
+                category,
+            )
+            return LiveSearchResult(status="error", error_category=category, requests_made=1)
+
+        try:
+            data = res.json()
+        except ValueError:
+            logger.warning(
+                "live_search provider=tavily request_id=%s status=error category=malformed_output",
+                rid,
+            )
+            return LiveSearchResult(status="error", error_category="malformed_output", requests_made=1)
+
+        if not isinstance(data, dict):
+            return LiveSearchResult(status="error", error_category="malformed_output", requests_made=1)
+
+        evidences = _extract_tavily_evidences(data, max_results=bounded_max)
+        if not evidences:
+            logger.info("live_search provider=tavily request_id=%s status=no_results", rid)
+            return LiveSearchResult(
+                status="no_results",
+                requests_made=1,
+                queries_used=[clean_query],
+            )
+
+        logger.info(
+            "live_search provider=tavily request_id=%s status=ok evidence_count=%s",
+            rid,
+            len(evidences),
+        )
+        return LiveSearchResult(
+            evidences=evidences,
+            status="ok",
+            requests_made=1,
+            queries_used=[clean_query],
+        )
+
+
 def get_live_search_provider(config: LiveSearchConfig | None = None) -> LiveSearchProvider | None:
     """Return the configured live search provider, or None if disabled/unsupported."""
     cfg = config or LiveSearchConfig.from_env()
     if not cfg.enabled:
         return None
-    if cfg.provider != "gemini":
-        logger.warning("Unsupported live_search_provider=%s; live search disabled", cfg.provider)
-        return None
-    return GeminiLiveSearchProvider(cfg)
+    if cfg.provider == "gemini":
+        return GeminiLiveSearchProvider(cfg)
+    if cfg.provider == "tavily":
+        return TavilyLiveSearchProvider(cfg)
+    logger.warning("Unsupported live_search_provider=%s; live search disabled", cfg.provider)
+    return None
 
 
 def sanitize_search_query(
