@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { motion, useReducedMotion } from "motion/react";
@@ -16,6 +16,19 @@ export default function WelcomePage() {
   const { theme, toggleTheme } = useTheme();
   const { locale, messages } = useLocale();
   const reducedMotion = useReducedMotion();
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/auth/me")
+      .then((r) => {
+        if (!cancelled && r.ok) setIsAuthenticated(true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return (
     <div className="flex min-h-dvh flex-col justify-between px-6 py-6 sm:px-10 sm:py-8 lg:px-16 lg:py-10">
@@ -106,10 +119,10 @@ export default function WelcomePage() {
             delay: reducedMotion ? 0 : 0.46,
             ease: [0.22, 1, 0.36, 1],
           }}
-          className="mt-8 flex flex-col items-start gap-3"
+          className="mt-8 flex flex-wrap items-center gap-3"
         >
           <Link
-            href="/intake"
+            href={isAuthenticated ? "/intake" : "/login?next=/intake"}
             className="group inline-flex min-h-[48px] items-center gap-2.5 rounded-full bg-[var(--primary)] px-6 py-3 text-sm font-medium text-white transition-transform duration-150 hover:translate-x-0.5 sm:text-base"
           >
             <span>{messages.common.getStarted}</span>
@@ -120,6 +133,14 @@ export default function WelcomePage() {
               →
             </span>
           </Link>
+          {!isAuthenticated && (
+            <Link
+              href="/login?next=/dashboard"
+              className="inline-flex min-h-[48px] items-center rounded-full border border-[var(--border)] bg-[var(--surface)] px-5 py-3 text-sm font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)] sm:text-base"
+            >
+              {locale === "hi" ? "साइन इन करें" : "Sign in"}
+            </Link>
+          )}
         </motion.div>
       </main>
 

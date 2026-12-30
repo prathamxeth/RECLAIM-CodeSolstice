@@ -49,7 +49,7 @@ export default function AnalysisPage() {
       setMood(loadSavedMood() ?? "neutral");
     }, 0);
     return () => clearTimeout(timer);
-  }, [router]);
+  }, [locale, router]);
 
   const sparkActivity: SparkActivity =
     stage === "retrieving"
@@ -107,6 +107,15 @@ export default function AnalysisPage() {
         body: JSON.stringify({ situation: description }),
         signal: controller.signal,
       });
+      if (res.status === 401) {
+        setError(
+          locale === "hi"
+            ? "आपका सत्र समाप्त हो गया है। जारी रखने के लिए कृपया साइन इन करें।"
+            : "Please sign in to continue your recovery analysis."
+        );
+        router.replace("/login?next=/analysis");
+        return;
+      }
       if (!res.ok || !res.body) {
         throw new Error(`Stream unavailable (${res.status})`);
       }
@@ -157,7 +166,7 @@ export default function AnalysisPage() {
     } finally {
       setLoading(false);
     }
-  }, [router]);
+  }, [locale, router]);
 
   useEffect(() => {
     const timer = setTimeout(() => {

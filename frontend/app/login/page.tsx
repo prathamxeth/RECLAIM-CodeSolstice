@@ -45,7 +45,13 @@ export default function LoginPage() {
             (locale === "hi" ? "प्रमाणीकरण विफल रहा।" : "Authentication failed")
         );
       }
-      router.push("/dashboard");
+      const params = new URLSearchParams(window.location.search);
+      const nextParam = params.get("next");
+      const safeNext =
+        nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//")
+          ? nextParam
+          : "/dashboard";
+      router.push(safeNext);
     } catch (err) {
       setError(
         err instanceof Error
