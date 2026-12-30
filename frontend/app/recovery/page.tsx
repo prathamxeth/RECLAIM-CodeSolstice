@@ -7,6 +7,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { AnalysisPixelMatrix } from "@/components/AnalysisPixelMatrix";
 import { SparkAvatar } from "@/components/spark/SparkAvatar";
 import { SparkCheckIn } from "@/components/spark/SparkCheckIn";
+import { RecoveryFeedback } from "@/components/spark/RecoveryFeedback";
 import { RecoveryProgress } from "@/components/motion/RecoveryProgress";
 import { useTheme } from "@/components/ThemeProvider";
 import { useLocale } from "@/components/LocaleProvider";
@@ -625,6 +626,18 @@ export default function RecoveryPage() {
                       <VoicePlayback text={followUpAnswer} />
                     </div>
                   </ResponseReveal>
+                )}
+
+                {plan.status === "resolved" && (
+                  <RecoveryFeedback
+                    initialMood={mood}
+                    onContinueRecovery={() =>
+                      setPlan((prev) =>
+                        prev ? { ...prev, status: "active" } : prev
+                      )
+                    }
+                    onSkip={() => window.location.assign("/dashboard")}
+                  />
                 )}
 
                 <SparkCheckIn
