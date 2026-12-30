@@ -18,22 +18,18 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<ThemeMode>("dark");
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      try {
-        const saved = localStorage.getItem("reclaim_theme") as ThemeMode | null;
-        const preferred =
-          saved === "light" || saved === "dark"
-            ? saved
-            : window.matchMedia("(prefers-color-scheme: light)").matches
-              ? "light"
-              : "dark";
-        setTheme(preferred);
-        document.documentElement.setAttribute("data-theme", preferred);
-      } catch {
-        // localStorage unavailable
-      }
-    }, 0);
-    return () => clearTimeout(timer);
+    const media = window.matchMedia("(prefers-color-scheme: light)");
+    const applySystemTheme = () => {
+      const preferred: ThemeMode = media.matches ? "light" : "dark";
+      setTheme(preferred);
+      document.documentElement.setAttribute("data-theme", preferred);
+    };
+    const timer = setTimeout(applySystemTheme, 0);
+    media.addEventListener("change", applySystemTheme);
+    return () => {
+      clearTimeout(timer);
+      media.removeEventListener("change", applySystemTheme);
+    };
   }, []);
 
   useEffect(() => {

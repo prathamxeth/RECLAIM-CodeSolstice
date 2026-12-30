@@ -5,7 +5,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
-import { useTheme } from "@/components/ThemeProvider";
 import { useLocale } from "@/components/LocaleProvider";
 import { LanguageSelector } from "@/components/voice/LanguageSelector";
 import { VoiceComposer } from "@/components/voice/VoiceComposer";
@@ -16,7 +15,6 @@ const DRAFT_STORAGE_KEY = "reclaim_intake_draft";
 
 export default function IntakePage() {
   const router = useRouter();
-  const { theme, toggleTheme } = useTheme();
   const { locale, messages } = useLocale();
   const reducedMotion = useReducedMotion();
 
@@ -101,15 +99,6 @@ export default function IntakePage() {
           </div>
 
           <LanguageSelector />
-
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-            className="min-h-[44px] rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]"
-          >
-            {theme === "dark" ? "Light" : "Dark"}
-          </button>
         </div>
       </header>
 
@@ -156,22 +145,61 @@ export default function IntakePage() {
           </div>
         </motion.div>
 
-        {/* Three Selectable Example Situations */}
+        {/* Primary Submit Button */}
+        <div className="mt-4 flex w-full items-center justify-end">
+          <button
+            type="button"
+            disabled={submitting || !situation.trim()}
+            onClick={() => submitSituation(situation)}
+            className="min-h-[44px] rounded-full bg-[var(--primary)] px-6 py-2.5 text-sm font-medium text-white shadow-sm transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            {submitting
+              ? locale === "hi"
+                ? "आगे बढ़ रहे हैं..."
+                : "Analyzing..."
+              : `${messages.common.submit} →`}
+          </button>
+        </div>
+
+        {/* Selectable Emotional & Practical Example Pills */}
         <motion.div
           initial={reducedMotion ? false : softFadeUp.initial}
           animate={softFadeUp.animate}
           transition={{ duration: 0.45, delay: reducedMotion ? 0 : 0.26, ease: PETERIK_EASE }}
           className="mt-5 flex flex-wrap gap-2.5"
         >
-          {exampleSituations.map((example) => (
-            <button
+          {[
+            ...exampleSituations,
+            ...(locale === "hi"
+              ? [
+                  "मैं बहुत घबराया हुआ हूँ और ध्यान नहीं लगा पा रहा हूँ।",
+                  "मुझे पैनिक अटैक आ रहा है या मैं असुरक्षित महसूस कर रहा हूँ।",
+                  "मेरी छात्रवृत्ति या परीक्षा फॉर्म में गलती हो गई है।",
+                  "किसी करीबी के साथ मेरा गंभीर विवाद हो गया है।",
+                ]
+              : [
+                  "I'm feeling overwhelmed and can't focus.",
+                  "I'm having a panic attack or feeling unsafe.",
+                  "My scholarship or exam form has an error.",
+                  "I had a conflict with someone close.",
+                ]),
+          ].map((example) => (
+            <div
               key={example}
-              type="button"
-              onClick={() => handleSelectExample(example)}
-              className="min-h-[44px] rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--primary)] hover:text-[var(--text)] sm:text-sm"
+              className="rounded-full p-[1.5px] transition-transform hover:scale-[1.01]"
+              style={{
+                background:
+                  "linear-gradient(120deg, rgba(41, 84, 209, 0.5), rgba(255, 201, 74, 0.65), rgba(41, 84, 209, 0.5))",
+              }}
             >
-              {example}
-            </button>
+              <button
+                type="button"
+                onClick={() => handleSelectExample(example)}
+                className="min-h-[42px] rounded-full bg-[var(--surface)] px-4 py-2 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text)] sm:text-sm"
+              >
+                {example}
+              </button>
+            </div>
           ))}
         </motion.div>
 
