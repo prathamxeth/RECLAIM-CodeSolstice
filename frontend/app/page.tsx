@@ -10,6 +10,8 @@ import { SparkAvatar } from "@/components/spark/SparkAvatar";
 import { useLocale } from "@/components/LocaleProvider";
 import { LanguageSelector } from "@/components/voice/LanguageSelector";
 import { EditorialReveal } from "@/components/motion/EditorialReveal";
+import BlurText from "@/components/BlurText";
+import FadeContent from "@/components/FadeContent";
 
 export default function WelcomePage() {
   const { locale, messages } = useLocale();
@@ -82,9 +84,13 @@ export default function WelcomePage() {
         </div>
 
         <EditorialReveal>
-          <h1 className="font-[family-name:var(--font-serif)] text-4xl leading-[1.12] tracking-tight text-[var(--text)] sm:text-6xl">
-            {messages.welcome.headline}
-          </h1>
+          <BlurText
+            text={messages.welcome.headline}
+            delay={45}
+            animateBy="words"
+            direction="top"
+            className="font-[family-name:var(--font-serif)] text-4xl leading-[1.12] tracking-tight text-[var(--text)] sm:text-6xl"
+          />
         </EditorialReveal>
 
         <motion.p
@@ -100,16 +106,8 @@ export default function WelcomePage() {
           {messages.welcome.subheadline}
         </motion.p>
 
-        <motion.div
-          initial={reducedMotion ? false : { opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{
-            duration: 0.45,
-            delay: reducedMotion ? 0 : 0.46,
-            ease: [0.22, 1, 0.36, 1],
-          }}
-          className="mt-8 flex flex-wrap items-center gap-3"
-        >
+        <FadeContent blur duration={0.45} delay={0.2} trigger="mount">
+          <div className="mt-8 flex flex-wrap items-center gap-3">
           <Link
             href={isAuthenticated ? "/intake" : "/login?next=/intake"}
             className="group inline-flex min-h-[48px] items-center gap-2.5 rounded-full bg-[var(--primary)] px-6 py-3 text-sm font-medium text-white transition-transform duration-150 hover:translate-x-0.5 sm:text-base"
@@ -130,7 +128,8 @@ export default function WelcomePage() {
               {locale === "hi" ? "साइन इन करें" : "Sign in"}
             </Link>
           )}
-        </motion.div>
+          </div>
+        </FadeContent>
       </main>
 
       <footer className="mx-auto w-full max-w-5xl border-t border-[var(--border)] pt-4 text-xs text-[var(--text-secondary)]">

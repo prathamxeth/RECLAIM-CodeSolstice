@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale } from "@/components/LocaleProvider";
 import { LanguageSelector } from "@/components/voice/LanguageSelector";
+import FadeContent from "@/components/FadeContent";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -87,6 +88,8 @@ export default function LoginPage() {
       </header>
 
       <main className="mx-auto my-auto w-full max-w-md py-10">
+        <FadeContent blur duration={0.4} trigger="mount">
+          <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-sm sm:p-8">
         <h1 className="font-[family-name:var(--font-serif)] text-4xl text-[var(--text)]">
           {mode === "login"
             ? messages.login.signInTitle
@@ -164,6 +167,8 @@ export default function LoginPage() {
             ? messages.login.switchToRegister
             : messages.login.switchToLogin}
         </button>
+          </div>
+        </FadeContent>
       </main>
 
       <footer className="mx-auto w-full max-w-5xl border-t border-[var(--border)] pt-4 text-xs text-[var(--text-secondary)]">
