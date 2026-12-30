@@ -1,10 +1,11 @@
 import logging
 from collections.abc import AsyncIterator
 import httpx
-from app.ai.guardrails.validator import validate_citations
+from app.ai.guardrails.validator import validate_citations, validate_follow_up_citations
 from app.ai.providers.gemini import generate_follow_up_answer, generate_structured_plan
 from app.ai.rag.classifier import classify_situation
-from app.ai.retrieval.hybrid import retrieve_relevant_chunks
+from app.ai.retrieval.hybrid import retrieve_hybrid_chunks
+from app.ai.retrieval.live_search import format_context_blocks
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +22,11 @@ async def run_rag_stream(situation: str) -> AsyncIterator[dict]:
     }
 
     yield {"stage": "retrieving", "message": "Retrieving relevant knowledge chunks."}
-    chunks = retrieve_relevant_chunks(situation, top_k=3)
+    chunks, _live_status = await retrieve_hybrid_chunks(
+        situation,
+        top_k=3,
+        category=classification.primary_category,
+    )
     if not chunks:
         yield {
             "stage": "unavailable",
@@ -30,10 +35,7 @@ async def run_rag_stream(situation: str) -> AsyncIterator[dict]:
         return
 
     yield {"stage": "grounding", "message": "Connecting retrieved sources with the situation."}
-    context_blocks = [
-        f"- [{c.source_title}]({c.source_url}) ({c.publisher}): {c.content}"
-        for c in chunks
-    ]
+    context_blocks = format_context_blocks(chunks)
 
     yield {"stage": "planning", "message": "Organizing prioritized recovery actions."}
     try:
@@ -67,12 +69,13 @@ async def converse_turn(
     """Execute a context-aware conversational recovery turn with full multi-turn context."""
     combined_query = f"{situation} {latest_message}".strip()
     classification = classify_situation(combined_query)
-    chunks = retrieve_relevant_chunks(combined_query, top_k=3)
+    chunks, _live_status = await retrieve_hybrid_chunks(
+        combined_query,
+        top_k=3,
+        category=classification.primary_category,
+    )
 
-    context_blocks = [
-        f"- [{c.source_title}]({c.source_url}) ({c.publisher}): {c.content}"
-        for c in chunks
-    ]
+    context_blocks = format_context_blocks(chunks)
     if history:
         recent = "\n".join(f"{m.get('role', 'user')}: {m.get('content', '')}" for m in history[-6:])
         context_blocks.append(f"Conversation History:\n{recent}")
@@ -90,12 +93,8 @@ async def converse_turn(
         question=latest_message,
         context_blocks=context_blocks,
     )
-    allowed = {c.source_url: c for c in chunks}
-    citations = [
-        {"title": allowed[u].source_title, "url": u, "excerpt": allowed[u].content[:180]}
-        for u in raw.get("cited_urls", [])
-        if u in allowed
-    ]
+    validated_citations = validate_follow_up_citations(raw, chunks)
+    citations = validated_citations["sources"]
     lower_msg = latest_message.lower()
     needs_replan = bool(blocked_actions) or any(
         kw in lower_msg for kw in ("didn't work", "did not work", "failed", "cannot access", "can't access")

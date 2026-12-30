@@ -9,7 +9,12 @@ export interface ConversationTurn {
   content: string;
   acknowledgment?: string;
   clarificationQuestion?: string | null;
-  citations?: Array<{ title?: string; url?: string; excerpt?: string }>;
+  citations?: Array<{
+    title?: string;
+    url?: string;
+    excerpt?: string;
+    provenance?: string;
+  }>;
 }
 
 interface ConversationTurnListProps {
@@ -44,7 +49,12 @@ export function ConversationTurnList({ turns }: ConversationTurnListProps) {
             {turn.citations && turn.citations.length > 0 && (
               <ul className="mt-2.5 space-y-1 text-xs text-[var(--text-secondary)]">
                 {turn.citations.map((c, idx) => (
-                  <li key={c.url ?? idx}>
+                  <li key={c.url ?? idx} className="flex flex-wrap items-center gap-1.5">
+                    {c.provenance === "live_search" && (
+                      <span className="rounded border border-[var(--border)] px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-[var(--text-secondary)]">
+                        Web
+                      </span>
+                    )}
                     {c.url && /^https?:\/\//i.test(c.url) ? (
                       <a
                         href={c.url}

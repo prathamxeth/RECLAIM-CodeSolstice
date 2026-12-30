@@ -148,6 +148,7 @@ export interface ActionSourceRead {
   snippet?: string | null;
   excerpt?: string | null;
   publisher?: string | null;
+  provenance?: string | null;
 }
 
 export type SourceReference = ActionSourceRead;

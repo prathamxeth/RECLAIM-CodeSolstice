@@ -1,4 +1,9 @@
 from app.ai.rag.chunker import KnowledgeChunk
+from app.ai.retrieval.live_search import is_safe_http_url
+
+
+def _chunk_provenance(chunk: KnowledgeChunk) -> str:
+    return "live_search" if chunk.id.startswith("live-") else "curated"
 
 
 def validate_citations(
@@ -6,7 +11,11 @@ def validate_citations(
     retrieved: list[KnowledgeChunk],
 ) -> dict:
     """Strip any citation URLs not present in the retrieved chunks."""
-    allowed = {c.source_url: c for c in retrieved}
+    allowed = {
+        c.source_url: c
+        for c in retrieved
+        if is_safe_http_url(c.source_url)
+    }
     validated_actions = []
     for idx, action in enumerate(plan.get("actions", [])):
         url = action.get("source_url")
@@ -20,6 +29,7 @@ def validate_citations(
                     "url": chunk.source_url,
                     "excerpt": chunk.content[:180],
                     "snippet": chunk.content[:180],
+                    "provenance": _chunk_provenance(chunk),
                 }
             ]
             if chunk
@@ -47,7 +57,11 @@ def validate_follow_up_citations(
     retrieved: list[KnowledgeChunk],
 ) -> dict:
     """Validate follow-up citations against retrieved chunks."""
-    allowed = {c.source_url: c for c in retrieved}
+    allowed = {
+        c.source_url: c
+        for c in retrieved
+        if is_safe_http_url(c.source_url)
+    }
     sources = []
     seen: set[str] = set()
     for url in raw.get("cited_urls", []):
@@ -62,6 +76,7 @@ def validate_follow_up_citations(
                     "url": chunk.source_url,
                     "excerpt": chunk.content[:180],
                     "snippet": chunk.content[:180],
+                    "provenance": _chunk_provenance(chunk),
                 }
             )
     return {

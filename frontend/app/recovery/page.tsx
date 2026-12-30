@@ -53,6 +53,7 @@ function mapConversationSources(sources?: ActionSourceRead[] | null) {
     title: s.title ?? undefined,
     url: s.url ?? undefined,
     excerpt: s.excerpt ?? s.snippet ?? undefined,
+    provenance: s.provenance ?? undefined,
   }));
 }
 
