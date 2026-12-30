@@ -36,12 +36,15 @@ async def test_disabled_mode_makes_zero_external_requests(monkeypatch: pytest.Mo
 def test_privacy_redaction_strips_pii_and_personal_narrative() -> None:
     raw = (
         "I am Rohan, my email is rohan.sharma@example.com and my phone is +91 9876543210. "
-        "My Aadhaar 123456789012 and https://private.example.com/token=abc failed on NSP scholarship portal."
+        "My Aadhaar 123456789012, PAN abcde1234f, ref AbC98765xyz, "
+        "and https://private.example.com/token=abc failed on NSP scholarship portal."
     )
     sanitized = sanitize_search_query(raw, category="scholarships_exams_applications")
     assert "rohan.sharma@example.com" not in sanitized
     assert "9876543210" not in sanitized
     assert "123456789012" not in sanitized
+    assert "abcde1234f" not in sanitized.lower()
+    assert "abc98765xyz" not in sanitized.lower()
     assert "private.example.com" not in sanitized
     assert "scholarship" in sanitized.lower()
 

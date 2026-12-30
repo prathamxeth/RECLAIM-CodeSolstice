@@ -44,7 +44,10 @@ _CATEGORY_QUERY_HINTS: dict[str, str] = {
 }
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _URL_RE = re.compile(r"https?://\S+|www\.\S+", re.IGNORECASE)
-_PHONE_OR_ID_RE = re.compile(r"(?:\+?\d[\d\s\-]{7,}\d|\b[A-Z]{2,5}\d{4,}[A-Z0-9]*\b|\b\d{5,}\b)")
+_PHONE_OR_ID_RE = re.compile(
+    r"(?:\+?\d[\d\s\-]{7,}\d|\b[A-Z]{2,5}\d{4,}[A-Z0-9]*\b|\b\d{5,}\b)",
+    re.IGNORECASE,
+)
 _FIRST_PERSON_RE = re.compile(
     r"\b(?:i|i'm|im|ive|i've|my|me|mine|myself|we|our|ours|us)\b",
     re.IGNORECASE,
