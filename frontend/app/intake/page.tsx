@@ -10,10 +10,7 @@ import { useLocale } from "@/components/LocaleProvider";
 import { LanguageSelector } from "@/components/voice/LanguageSelector";
 import { VoiceComposer } from "@/components/voice/VoiceComposer";
 import { EditorialReveal } from "@/components/motion/EditorialReveal";
-import { SparkCheckIn } from "@/components/spark/SparkCheckIn";
-import { loadSavedMood, saveMood } from "@/lib/emotionalSupport";
 import { PETERIK_EASE, softFadeUp } from "@/lib/motion";
-import type { SparkMood } from "@/lib/sparkMotion";
 
 const DRAFT_STORAGE_KEY = "reclaim_intake_draft";
 
@@ -26,14 +23,6 @@ export default function IntakePage() {
   const [situation, setSituation] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [mood, setMood] = useState<SparkMood | null>(null);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setMood(loadSavedMood());
-    }, 0);
-    return () => clearTimeout(timer);
-  }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -203,25 +192,6 @@ export default function IntakePage() {
           </div>
         )}
 
-        <div className="mt-8 w-full">
-          <SparkCheckIn
-            heading={
-              locale === "hi"
-                ? "अभी आप कैसा महसूस कर रहे हैं?"
-                : "How are you feeling right now?"
-            }
-            supportingText={
-              locale === "hi"
-                ? "सब कुछ समझाने की ज़रूरत नहीं है।"
-                : "You don't have to explain everything."
-            }
-            selected={mood}
-            onSelect={(next) => {
-              setMood(next);
-              saveMood(next);
-            }}
-          />
-        </div>
       </main>
 
       <footer className="mx-auto w-full max-w-5xl border-t border-[var(--border)] pt-4 text-xs text-[var(--text-secondary)]">
