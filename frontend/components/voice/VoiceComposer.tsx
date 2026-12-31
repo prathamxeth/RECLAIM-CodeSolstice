@@ -165,6 +165,7 @@ export function VoiceComposer({
       ) : (
         <div className="flex items-end gap-2">
           <textarea
+            data-composer="true"
             value={value}
             onChange={(e) => onChange(e.target.value)}
             placeholder={placeholder ?? messages.intake.placeholder}

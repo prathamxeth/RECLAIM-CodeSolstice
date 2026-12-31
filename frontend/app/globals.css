@@ -94,7 +94,7 @@
 /* Consistent high-contrast keyboard focus-visible indicator */
 a:focus-visible,
 button:focus-visible,
-textarea:focus-visible,
+textarea:not([data-composer="true"]):focus-visible,
 input:focus-visible,
 select:focus-visible {
   outline: 2px solid var(--primary);

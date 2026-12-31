@@ -6,7 +6,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
 import { AnalysisPixelMatrix } from "@/components/AnalysisPixelMatrix";
-import { RAGThinkingIndicator } from "@/components/motion/RAGThinkingIndicator";
 import { AmbientParticles } from "@/components/motion/AmbientParticles";
 import { StatusShimmer } from "@/components/motion/StatusShimmer";
 import { StatusTransition } from "@/components/motion/StatusTransition";
@@ -259,7 +258,6 @@ export default function AnalysisPage() {
           />
           <div className="relative z-10 flex items-center gap-6">
             <AnalysisPixelMatrix stage={stage} isIndeterminate={loading} />
-            <RAGThinkingIndicator stage={stage} />
             <Spark3D state={spark3DState} size="clamp(160px, 22vw, 300px)" />
           </div>
           <div className="relative z-10 text-sm font-medium text-[var(--text-primary)]">
