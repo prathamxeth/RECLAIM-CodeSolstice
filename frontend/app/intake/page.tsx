@@ -59,7 +59,16 @@ export default function IntakePage() {
     handleSituationChange(text);
   };
 
+  useEffect(() => {
+    if (!submitting) return;
+    const timer = setTimeout(() => {
+      setSubmitting(false);
+    }, 6000);
+    return () => clearTimeout(timer);
+  }, [submitting]);
+
   const submitSituation = (overrideText?: string) => {
+    if (submitting) return;
     const trimmed = (overrideText ?? situation).trim();
     if (!trimmed) {
       setError(
@@ -68,6 +77,11 @@ export default function IntakePage() {
           : "Please describe what happened before continuing."
       );
       return;
+    }
+    try {
+      sessionStorage.setItem(DRAFT_STORAGE_KEY, trimmed);
+    } catch {
+      // sessionStorage unavailable
     }
     setSubmitting(true);
     setError(null);
