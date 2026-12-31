@@ -45,8 +45,9 @@ import {
   sendConversationMessage,
   type LogicalTurnState,
 } from "@/services/conversation";
+import { replanRecovery, updateActionStatus } from "@/services/recovery";
 import { resolveSituation } from "@/services/situations";
-import type { ActionSourceRead, SituationResolveRequest } from "@/types/api";
+import type { ActionSourceRead, ActionStatus, SituationResolveRequest } from "@/types/api";
 
 function mapConversationSources(sources?: ActionSourceRead[] | null) {
   if (!Array.isArray(sources)) return [];
@@ -81,6 +82,13 @@ export default function RecoveryPage() {
   const [viewFullPlan, setViewFullPlan] = useState(false);
   const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
+  const [showResolutionConfirm, setShowResolutionConfirm] = useState(false);
+  const [pendingActionIds, setPendingActionIds] = useState<Record<string, boolean>>({});
+  const [outcomeNotes, setOutcomeNotes] = useState<Record<string, string>>({});
+  const [showReplanPanel, setShowReplanPanel] = useState(false);
+  const [replanFeedback, setReplanFeedback] = useState("");
+  const [replanning, setReplanning] = useState(false);
+  const [replanError, setReplanError] = useState<string | null>(null);
   const logicalTurnRef = useRef<LogicalTurnState | null>(null);
 
   useEffect(() => {
@@ -163,15 +171,16 @@ export default function RecoveryPage() {
   }, [plan?.id]);
 
   const toggleAction = async (id: string) => {
-    if (!plan) return;
+    if (!plan || pendingActionIds[id]) return;
     const target = plan.actions.find((a) => a.id === id);
     if (!target) return;
     const nextCompleted = !target.completed;
+    const nextStatus: ActionStatus = nextCompleted ? "completed" : "pending";
     const prevPlan = plan;
     const next: RecoveryPlanResponse = {
       ...plan,
       actions: plan.actions.map((a) =>
-        a.id === id ? { ...a, completed: nextCompleted } : a
+        a.id === id ? { ...a, completed: nextCompleted, status: nextStatus, blocked: false } : a
       ),
     };
     setPlan(next);
@@ -193,22 +202,241 @@ export default function RecoveryPage() {
       return;
     }
 
+    setPendingActionIds((prev) => ({ ...prev, [id]: true }));
     try {
-      const res = await fetch(`/api/proxy/actions/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: nextCompleted ? "completed" : "pending" }),
+      const updated = await updateActionStatus(id, { status: nextStatus });
+      setPlan((current) => {
+        if (!current) return current;
+        const synced: RecoveryPlanResponse = {
+          ...current,
+          actions: current.actions.map((a) =>
+            a.id === id
+              ? {
+                  ...a,
+                  completed: updated.status === "completed",
+                  status: updated.status as ActionStatus,
+                  was_helpful: updated.was_helpful ?? a.was_helpful,
+                  outcome_note: updated.outcome_note ?? a.outcome_note,
+                  blocked: updated.status === "blocked",
+                  blocked_reason: updated.blocked_reason ?? a.blocked_reason,
+                }
+              : a
+          ),
+        };
+        try {
+          sessionStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(synced));
+        } catch {
+          // sessionStorage unavailable
+        }
+        return synced;
       });
-      if (!res.ok) {
-        setPlan(prevPlan);
-        return;
-      }
       if (nextCompleted) {
         setSparkActionId(id);
         setTimeout(() => setSparkActionId(null), 550);
       }
     } catch {
       setPlan(prevPlan);
+      try {
+        sessionStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(prevPlan));
+      } catch {
+        // sessionStorage unavailable
+      }
+    } finally {
+      setPendingActionIds((prev) => ({ ...prev, [id]: false }));
+    }
+  };
+
+  const handleActionOutcome = async (
+    id: string,
+    status: ActionStatus,
+    wasHelpful: boolean | null
+  ) => {
+    if (!plan || pendingActionIds[id]) return;
+    const target = plan.actions.find((a) => a.id === id);
+    if (!target) return;
+    const prevPlan = plan;
+    const nextCompleted = status === "completed";
+    const next: RecoveryPlanResponse = {
+      ...plan,
+      actions: plan.actions.map((a) =>
+        a.id === id
+          ? {
+              ...a,
+              completed: nextCompleted,
+              status,
+              was_helpful: wasHelpful,
+              blocked: status === "blocked",
+            }
+          : a
+      ),
+    };
+    setPlan(next);
+    try {
+      sessionStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // sessionStorage unavailable
+    }
+
+    if (plan.isDevFixture) {
+      if (nextCompleted) {
+        setSparkActionId(id);
+        setTimeout(() => setSparkActionId(null), 550);
+      }
+      return;
+    }
+    if (!isCanonicalUuid(id)) {
+      setPlan(prevPlan);
+      return;
+    }
+
+    setPendingActionIds((prev) => ({ ...prev, [id]: true }));
+    try {
+      const updated = await updateActionStatus(id, {
+        status,
+        was_helpful: wasHelpful,
+      });
+      setPlan((current) => {
+        if (!current) return current;
+        const synced: RecoveryPlanResponse = {
+          ...current,
+          actions: current.actions.map((a) =>
+            a.id === id
+              ? {
+                  ...a,
+                  completed: updated.status === "completed",
+                  status: updated.status as ActionStatus,
+                  was_helpful: updated.was_helpful ?? wasHelpful,
+                  outcome_note: updated.outcome_note ?? a.outcome_note,
+                  blocked: updated.status === "blocked",
+                  blocked_reason: updated.blocked_reason ?? a.blocked_reason,
+                }
+              : a
+          ),
+        };
+        try {
+          sessionStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(synced));
+        } catch {
+          // sessionStorage unavailable
+        }
+        return synced;
+      });
+      if (nextCompleted) {
+        setSparkActionId(id);
+        setTimeout(() => setSparkActionId(null), 550);
+      }
+    } catch {
+      setPlan(prevPlan);
+      try {
+        sessionStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(prevPlan));
+      } catch {
+        // sessionStorage unavailable
+      }
+    } finally {
+      setPendingActionIds((prev) => ({ ...prev, [id]: false }));
+    }
+  };
+
+  const handleSaveOutcomeNote = async (id: string) => {
+    if (!plan || pendingActionIds[id]) return;
+    const rawNote = outcomeNotes[id] ?? "";
+    const trimmed = rawNote.trim().slice(0, 1000);
+    const notePayload = trimmed.length > 0 ? trimmed : null;
+    const prevPlan = plan;
+    const next: RecoveryPlanResponse = {
+      ...plan,
+      actions: plan.actions.map((a) =>
+        a.id === id ? { ...a, outcome_note: notePayload } : a
+      ),
+    };
+    setPlan(next);
+    try {
+      sessionStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // sessionStorage unavailable
+    }
+    if (plan.isDevFixture || !isCanonicalUuid(id)) return;
+
+    setPendingActionIds((prev) => ({ ...prev, [id]: true }));
+    try {
+      const updated = await updateActionStatus(id, { outcome_note: notePayload });
+      setPlan((current) => {
+        if (!current) return current;
+        const synced: RecoveryPlanResponse = {
+          ...current,
+          actions: current.actions.map((a) =>
+            a.id === id
+              ? { ...a, outcome_note: updated.outcome_note ?? notePayload }
+              : a
+          ),
+        };
+        try {
+          sessionStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(synced));
+        } catch {
+          // sessionStorage unavailable
+        }
+        return synced;
+      });
+    } catch {
+      setPlan(prevPlan);
+    } finally {
+      setPendingActionIds((prev) => ({ ...prev, [id]: false }));
+    }
+  };
+
+  const handleReplanSubmit = async () => {
+    if (!plan || replanning) return;
+    const trimmed = replanFeedback.trim().slice(0, 2000);
+    setReplanning(true);
+    setReplanError(null);
+    try {
+      if (plan.isDevFixture || !isCanonicalUuid(plan.id)) {
+        setShowReplanPanel(false);
+        setReplanFeedback("");
+        return;
+      }
+      const replanned = await replanRecovery(plan.id, {
+        user_feedback: trimmed.length > 0 ? trimmed : undefined,
+      });
+      const mappedActions = (replanned.actions ?? []).map((a) => ({
+        id: a.id,
+        title: a.title,
+        completed: a.status === "completed",
+        status: a.status as ActionStatus,
+        blocked: a.status === "blocked",
+        blocked_reason: a.blocked_reason ?? null,
+        was_helpful: a.was_helpful ?? null,
+        outcome_note: a.outcome_note ?? null,
+        explanation: a.description,
+        sources: mapConversationSources(a.sources).map((s) => ({
+          title: s.title ?? "",
+          url: s.url ?? "",
+          excerpt: s.excerpt,
+        })),
+      }));
+      setPlan((current) => {
+        if (!current) return current;
+        const next: RecoveryPlanResponse = {
+          ...current,
+          summary: replanned.summary ?? current.summary,
+          actions: mappedActions.length > 0 ? mappedActions : current.actions,
+        };
+        try {
+          sessionStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          // sessionStorage unavailable
+        }
+        return next;
+      });
+      setShowReplanPanel(false);
+      setReplanFeedback("");
+    } catch {
+      setReplanError(
+        locale === "hi"
+          ? "रिकवरी योजना अपडेट नहीं हो सकी। आपकी वर्तमान योजना सुरक्षित है।"
+          : "Could not update the recovery plan. Your current plan is preserved."
+      );
+    } finally {
+      setReplanning(false);
     }
   };
 
@@ -300,36 +528,10 @@ export default function RecoveryPage() {
     }
   };
 
-  const handleMarkResolved = async () => {
+  const handleMarkResolved = () => {
     if (!plan) return;
-    if (plan.isDevFixture) {
-      const next: RecoveryPlanResponse = { ...plan, status: "resolved" };
-      setPlan(next);
-      try {
-        sessionStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // sessionStorage unavailable
-      }
-      return;
-    }
-    if (!isCanonicalUuid(plan.id)) return;
-    try {
-      const res = await fetch(`/api/proxy/situations/${plan.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "resolved" }),
-      });
-      if (!res.ok) return;
-      const next: RecoveryPlanResponse = { ...plan, status: "resolved" };
-      setPlan(next);
-      try {
-        sessionStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // sessionStorage unavailable
-      }
-    } catch {
-      // preserve current state on failure
-    }
+    setFeedbackError(null);
+    setShowResolutionConfirm(true);
   };
 
   const completedCount = plan
@@ -574,6 +776,91 @@ export default function RecoveryPage() {
                         )}
                       </div>
 
+                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5 pl-8.5">
+                        <button
+                          type="button"
+                          disabled={!!pendingActionIds[action.id]}
+                          onClick={() => handleActionOutcome(action.id, "completed", true)}
+                          aria-pressed={action.status === "completed" && action.was_helpful === true}
+                          className={`rounded-full border px-2.5 py-0.5 text-xs transition-colors ${
+                            action.status === "completed" && action.was_helpful === true
+                              ? "border-[var(--success)] bg-[var(--success)]/15 text-[var(--success)] font-medium"
+                              : "border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text)]"
+                          }`}
+                        >
+                          {locale === "hi" ? "मददगार रहा" : "Helpful"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!!pendingActionIds[action.id]}
+                          onClick={() => handleActionOutcome(action.id, "failed", false)}
+                          aria-pressed={action.status === "failed"}
+                          className={`rounded-full border px-2.5 py-0.5 text-xs transition-colors ${
+                            action.status === "failed"
+                              ? "border-[var(--error)] bg-[var(--error)]/15 text-[var(--error)] font-medium"
+                              : "border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text)]"
+                          }`}
+                        >
+                          {locale === "hi" ? "काम नहीं आया" : "Didn't work"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!!pendingActionIds[action.id]}
+                          onClick={() => handleActionOutcome(action.id, "blocked", null)}
+                          aria-pressed={action.status === "blocked"}
+                          className={`rounded-full border px-2.5 py-0.5 text-xs transition-colors ${
+                            action.status === "blocked"
+                              ? "border-[var(--accent-gold)] bg-[var(--accent-gold)]/15 text-[var(--accent-gold)] font-medium"
+                              : "border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text)]"
+                          }`}
+                        >
+                          {locale === "hi" ? "अवरुद्ध" : "Blocked"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!!pendingActionIds[action.id]}
+                          onClick={() => handleActionOutcome(action.id, "skipped", null)}
+                          aria-pressed={action.status === "skipped"}
+                          className={`rounded-full border px-2.5 py-0.5 text-xs transition-colors ${
+                            action.status === "skipped"
+                              ? "border-[var(--text-secondary)] bg-[var(--surface-muted)] text-[var(--text)] font-medium"
+                              : "border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text)]"
+                          }`}
+                        >
+                          {locale === "hi" ? "छोड़ें" : "Skip"}
+                        </button>
+                      </div>
+
+                      {isExpanded && (
+                        <div className="mt-2.5 flex items-center gap-2 pl-8.5">
+                          <input
+                            type="text"
+                            maxLength={1000}
+                            value={outcomeNotes[action.id] ?? action.outcome_note ?? ""}
+                            onChange={(e) =>
+                              setOutcomeNotes((prev) => ({
+                                ...prev,
+                                [action.id]: e.target.value,
+                              }))
+                            }
+                            placeholder={
+                              locale === "hi"
+                                ? "वैकल्पिक परिणाम नोट (अधिकतम 1000 अक्षर)..."
+                                : "Optional outcome note (max 1000 chars)..."
+                            }
+                            className="flex-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs text-[var(--text)] placeholder:text-[var(--text-secondary)]"
+                          />
+                          <button
+                            type="button"
+                            disabled={!!pendingActionIds[action.id]}
+                            onClick={() => handleSaveOutcomeNote(action.id)}
+                            className="shrink-0 rounded-full border border-[var(--border)] px-3 py-1 text-xs text-[var(--text)] hover:bg-[var(--surface-muted)]"
+                          >
+                            {locale === "hi" ? "सहेजें" : "Save note"}
+                          </button>
+                        </div>
+                      )}
+
                       {isExpanded && hasDetails && (
                         <div className="mt-3 pl-8.5 text-sm text-[var(--text-secondary)] space-y-2">
                           {action.explanation && <p>{action.explanation}</p>}
@@ -602,6 +889,86 @@ export default function RecoveryPage() {
                   );
                 })}
               </ul>
+
+              {plan.status !== "resolved" && (
+                <div className="mt-4 border-t border-[var(--border)] pt-4">
+                  {!showReplanPanel ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs text-[var(--text-secondary)]">
+                        {locale === "hi"
+                          ? "क्या कोई कदम काम नहीं आया या स्थिति बदल गई?"
+                          : "Need a different approach based on what happened?"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReplanError(null);
+                          setShowReplanPanel(true);
+                        }}
+                        className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:bg-[var(--surface-muted)]"
+                      >
+                        {locale === "hi" ? "रिकवरी योजना अपडेट करें" : "Update recovery plan"}
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs font-medium text-[var(--text)]">
+                          {locale === "hi" ? "रिकवरी योजना अपडेट करें" : "Update recovery plan"}
+                        </p>
+                        {replanning && (
+                          <span className="text-xs text-[var(--primary)]">
+                            {locale === "hi" ? "अपडेट हो रहा है..." : "Updating..."}
+                          </span>
+                        )}
+                      </div>
+                      <textarea
+                        rows={2}
+                        maxLength={2000}
+                        disabled={replanning}
+                        value={replanFeedback}
+                        onChange={(e) => setReplanFeedback(e.target.value)}
+                        placeholder={
+                          locale === "hi"
+                            ? "बताएं कि क्या काम नहीं आया या क्या बदल गया (वैकल्पिक, अधिकतम 2000 अक्षर)..."
+                            : "Share what didn't work or what changed (optional, max 2000 chars)..."
+                        }
+                        className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] placeholder:text-[var(--text-secondary)]"
+                      />
+                      {replanError && (
+                        <p className="text-xs text-[var(--error)]">{replanError}</p>
+                      )}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={replanning}
+                          onClick={handleReplanSubmit}
+                          className="rounded-full bg-[var(--primary)] px-4 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                        >
+                          {replanError
+                            ? locale === "hi"
+                              ? "पुनः प्रयास करें"
+                              : "Retry"
+                            : locale === "hi"
+                              ? "योजना अपडेट करें"
+                              : "Update recovery plan"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={replanning}
+                          onClick={() => {
+                            setShowReplanPanel(false);
+                            setReplanError(null);
+                          }}
+                          className="rounded-full border border-[var(--border)] px-3.5 py-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text)]"
+                        >
+                          {locale === "hi" ? "रद्द करें" : "Cancel"}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </section>
 
             {/* Right Column: Context & Follow-up Composer */}
@@ -713,31 +1080,49 @@ export default function RecoveryPage() {
                   </ResponseReveal>
                 )}
 
-                {plan.status === "resolved" && (
+                {(showResolutionConfirm || plan.status === "resolved") && (
                   <RecoveryFeedback
                     initialMood={mood}
                     submitting={feedbackSubmitting}
                     error={feedbackError}
                     onSubmitFeedback={async (payload: SituationResolveRequest) => {
+                      const resolvePayload: SituationResolveRequest = {
+                        ...payload,
+                        confirmed: true,
+                        continue_recovery: false,
+                      };
                       if (plan.isDevFixture || !isCanonicalUuid(plan.id)) {
                         const nextStatus =
-                          payload.resolution_outcome === "resolved"
+                          resolvePayload.resolution_outcome === "resolved"
                             ? "resolved"
                             : "active";
                         setPlan((prev) =>
                           prev ? { ...prev, status: nextStatus } : prev
                         );
+                        if (nextStatus === "active") {
+                          setShowResolutionConfirm(false);
+                        }
                         return;
                       }
                       setFeedbackSubmitting(true);
                       setFeedbackError(null);
                       try {
-                        const updated = await resolveSituation(plan.id, payload);
+                        const updated = await resolveSituation(plan.id, resolvePayload);
                         const nextStatus =
                           updated.status === "resolved" ? "resolved" : "active";
-                        setPlan((prev) =>
-                          prev ? { ...prev, status: nextStatus } : prev
-                        );
+                        setPlan((prev) => {
+                          if (!prev) return prev;
+                          const next = { ...prev, status: nextStatus as "active" | "resolved" };
+                          try {
+                            sessionStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(next));
+                          } catch {
+                            // sessionStorage unavailable
+                          }
+                          return next;
+                        });
+                        if (nextStatus === "active") {
+                          setShowResolutionConfirm(false);
+                        }
                       } catch {
                         setFeedbackError(
                           locale === "hi"
@@ -748,11 +1133,44 @@ export default function RecoveryPage() {
                         setFeedbackSubmitting(false);
                       }
                     }}
-                    onContinueRecovery={() =>
-                      setPlan((prev) =>
-                        prev ? { ...prev, status: "active" } : prev
-                      )
-                    }
+                    onContinueRecovery={async () => {
+                      if (plan.isDevFixture || !isCanonicalUuid(plan.id)) {
+                        setPlan((prev) =>
+                          prev ? { ...prev, status: "active" } : prev
+                        );
+                        setShowResolutionConfirm(false);
+                        return;
+                      }
+                      setFeedbackSubmitting(true);
+                      setFeedbackError(null);
+                      try {
+                        const updated = await resolveSituation(plan.id, {
+                          confirmed: false,
+                          continue_recovery: true,
+                        });
+                        const nextStatus =
+                          updated.status === "resolved" ? "resolved" : "active";
+                        setPlan((prev) => {
+                          if (!prev) return prev;
+                          const next = { ...prev, status: nextStatus as "active" | "resolved" };
+                          try {
+                            sessionStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(next));
+                          } catch {
+                            // sessionStorage unavailable
+                          }
+                          return next;
+                        });
+                        setShowResolutionConfirm(false);
+                      } catch {
+                        setFeedbackError(
+                          locale === "hi"
+                            ? "रिकवरी जारी नहीं रखी जा सकी। कृपया पुनः प्रयास करें।"
+                            : "Could not continue recovery. Please try again."
+                        );
+                      } finally {
+                        setFeedbackSubmitting(false);
+                      }
+                    }}
                     onSkip={() => router.push("/dashboard")}
                   />
                 )}

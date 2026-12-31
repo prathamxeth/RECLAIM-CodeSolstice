@@ -1,3 +1,5 @@
+import type { ActionStatus } from "@/types/api";
+
 export type AnalysisStage =
   | "understanding"
   | "retrieving"
@@ -14,7 +16,11 @@ export interface RecoveryActionItem {
   id: string;
   title: string;
   completed: boolean;
+  status?: ActionStatus;
   blocked?: boolean;
+  blocked_reason?: string | null;
+  was_helpful?: boolean | null;
+  outcome_note?: string | null;
   explanation?: string;
   sources?: RecoverySource[];
 }

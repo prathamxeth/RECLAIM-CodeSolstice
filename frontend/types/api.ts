@@ -9,7 +9,8 @@ export type ActionStatus =
   | 'in_progress'
   | 'completed'
   | 'blocked'
-  | 'skipped';
+  | 'skipped'
+  | 'failed';
 
 // --- Health ---
 
@@ -96,6 +97,8 @@ export interface SituationResolveRequest {
   resolution_feedback?: string | null;
   resolution_mood?: string | null;
   skip_feedback?: boolean;
+  confirmed?: boolean;
+  continue_recovery?: boolean;
 }
 
 export interface SituationContextUpsertRequest {
@@ -130,6 +133,8 @@ export interface ActionItemUpdateRequest {
   status?: ActionStatus | null;
   position?: number | null;
   blocked_reason?: string | null;
+  was_helpful?: boolean | null;
+  outcome_note?: string | null;
 }
 
 export interface ActionEventRead {
@@ -162,6 +167,8 @@ export interface ActionItemRead {
   status: ActionStatus | string;
   position: number;
   blocked_reason: string | null;
+  was_helpful?: boolean | null;
+  outcome_note?: string | null;
   sources?: ActionSourceRead[];
   completed_at: string | null;
   created_at: string;
@@ -174,6 +181,7 @@ export interface PlanGenerateRequest {
 
 export interface ReplanSituationRequest {
   reason?: string;
+  user_feedback?: string | null;
   new_constraints?: string[] | string;
   additional_notes?: string | null;
 }
