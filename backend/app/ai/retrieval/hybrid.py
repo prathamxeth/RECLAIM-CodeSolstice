@@ -91,19 +91,27 @@ def retrieve_relevant_chunks(
     return [chunk for _, chunk in scored[:top_k]]
 
 
+_SCENARIO_ALLOWED_CATEGORIES: dict[str, set[str]] = {
+    "lost-phone": {"digital_device_recovery"},
+    "laptop-crash": {"digital_device_recovery", "academic_difficulties"},
+    "missed-train": {"travel_disruption"},
+}
+
+
 def _filter_irrelevant_curated_chunks(
     curated: list[KnowledgeChunk],
     *,
     category: str | None,
     secondary_categories: list[str] | None,
 ) -> list[KnowledgeChunk]:
-    """Exclude lost-phone/CEIR handset chunks when the situation has no device-loss domain."""
+    """Keep only curated chunks whose scenario aligns with active problem domains."""
     active_domains = {c for c in [category, *(secondary_categories or [])] if c}
-    if not active_domains or "digital_device_recovery" in active_domains:
+    if not active_domains:
         return curated
     filtered: list[KnowledgeChunk] = []
     for chunk in curated:
-        if chunk.scenario == "lost-phone" and "npci.org.in" not in chunk.source_url:
+        allowed_cats = _SCENARIO_ALLOWED_CATEGORIES.get(chunk.scenario)
+        if allowed_cats is not None and not (active_domains & allowed_cats):
             continue
         filtered.append(chunk)
     return filtered

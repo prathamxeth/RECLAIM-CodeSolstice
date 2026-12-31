@@ -339,3 +339,154 @@ async def test_social_media_rejected_and_safety_escalation_preserved(
     assert len(ready) == 1
     assert "Safety" in ready[0]["plan"]["title"]
     assert ready[0]["plan"]["actions"][0]["sources"] == []
+
+
+def test_real_api_endpoints_reproduce_three_scenarios_and_block_instagram(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fastapi.testclient import TestClient
+    from app.ai_main import app
+    from app.ai.rag.classifier import classify_situation
+
+    # 1. Pure banking fraud classification has no device-recovery false positive
+    cls_bank = classify_situation("I noticed an unauthorized UPI debit from my bank account.")
+    assert cls_bank.primary_category == "financial_banking"
+    assert "digital_device_recovery" not in cls_bank.secondary_categories
+
+    captured_contexts: list[list[str]] = []
+
+    class MockTavilyResponse:
+        def __init__(self, payload: dict):
+            self.status_code = 200
+            self._payload = payload
+
+        def json(self):
+            return self._payload
+
+    class MockTavilyClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, url: str, headers: dict, json: dict):
+            q = json["query"].lower()
+            if "threat" in q or "blackmail" in q or "cybercrime" in q or "safety" in q:
+                return MockTavilyResponse(
+                    {
+                        "results": [
+                            {
+                                "title": "Instagram Reel",
+                                "url": "https://www.instagram.com/reel/DhiImttB8B6",
+                                "content": "Unreliable social reel",
+                                "score": 0.99,
+                            },
+                            {
+                                "title": "National Cyber Crime Reporting Portal",
+                                "url": "https://cybercrime.gov.in/",
+                                "content": "Report online threats and blackmail or call 1930.",
+                                "score": 0.91,
+                            },
+                        ]
+                    }
+                )
+            return MockTavilyResponse(
+                {
+                    "results": [
+                        {
+                            "title": "RBI Unauthorized Electronic Banking Transactions",
+                            "url": "https://www.rbi.org.in/commonman/English/Scripts/Notification.aspx",
+                            "content": "Report unauthorized UPI/banking transactions to your bank immediately.",
+                            "score": 0.93,
+                        }
+                    ]
+                }
+            )
+
+    async def fake_post_gemini(url, api_key, payload, model, request_id=None):
+        prompt = payload["contents"][0]["parts"][0]["text"]
+        captured_contexts.append([prompt])
+        if "blackmail" in prompt.lower():
+            return {
+                "answer": "Save evidence and report on the official portal or call 1930.",
+                "cited_urls": [
+                    "https://www.instagram.com/reel/DhiImttB8B6",
+                    "https://cybercrime.gov.in/",
+                ],
+            }
+        if "laptop" in prompt.lower():
+            return {
+                "title": "Multi-Domain Crisis Plan",
+                "summary": "Address both UPI alert and laptop deadline.",
+                "actions": [
+                    {
+                        "title": "Report unauthorized UPI alert to bank",
+                        "explanation": "Freeze UPI channel immediately.",
+                        "source_url": "https://www.rbi.org.in/commonman/English/Scripts/Notification.aspx",
+                    },
+                    {
+                        "title": "Check cloud version history",
+                        "explanation": "Recover draft from Google Drive.",
+                        "source_url": "https://support.google.com/docs/answer/190843",
+                    },
+                ],
+            }
+        return {
+            "title": "Banking Fraud Response",
+            "summary": "Report unauthorized UPI debit.",
+            "actions": [
+                {
+                    "title": "Report unauthorized UPI transaction to bank",
+                    "explanation": "Notify bank and cybercrime helpline 1930.",
+                    "source_url": "https://www.rbi.org.in/commonman/English/Scripts/Notification.aspx",
+                }
+            ],
+        }
+
+    monkeypatch.setenv("LIVE_SEARCH_ENABLED", "true")
+    monkeypatch.setenv("LIVE_SEARCH_PROVIDER", "tavily")
+    monkeypatch.setenv("TAVILY_API_KEY", "tvly-test")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr("app.ai.retrieval.live_search.httpx.AsyncClient", MockTavilyClient)
+    monkeypatch.setattr("app.ai.providers.gemini._post_gemini_with_retry", fake_post_gemini)
+
+    ai_client = TestClient(app)
+
+    # Scenario 1: POST /plan for pure banking fraud -> zero lost-phone / SIM / CEIR chunks
+    r1 = ai_client.post("/plan", json={"situation": "I noticed an unauthorized UPI debit from my bank account."})
+    assert r1.status_code == 200
+    assert "ceir.sancharsaathi.gov.in" not in captured_contexts[0][0]
+    assert "lost SIM card" not in captured_contexts[0][0]
+    assert r1.json()["actions"][0]["sources"][0]["provenance"] == "live_search"
+
+    # Scenario 2: POST /plan for multi-domain -> retains both domains
+    r2 = ai_client.post(
+        "/plan",
+        json={"situation": "My laptop crashed before my exam deadline and I got an unauthorized UPI debit alert."},
+    )
+    assert r2.status_code == 200
+    assert "Active Problem Domains" in captured_contexts[1][0]
+    urls2 = [a["sources"][0]["url"] for a in r2.json()["actions"]]
+    assert "https://www.rbi.org.in/commonman/English/Scripts/Notification.aspx" in urls2
+    assert "https://support.google.com/docs/answer/190843" in urls2
+
+    # Scenario 3: POST /converse for safety -> Instagram injected in BOTH Tavily & Gemini is stripped
+    r3 = ai_client.post(
+        "/converse",
+        json={
+            "situation": "Someone is threatening and blackmailing me online and I feel unsafe.",
+            "latest_message": "What official steps should I take right now?",
+        },
+    )
+    assert r3.status_code == 200
+    b3 = r3.json()
+    assert b3["safety_concern"] is True
+    assert b3["acknowledgment"] == "I hear you. Let's focus on what's safest right now."
+    cit_urls = [c["url"] for c in b3["citations"]]
+    assert "https://www.instagram.com/reel/DhiImttB8B6" not in cit_urls
+    assert cit_urls == ["https://cybercrime.gov.in/"]
+    assert b3["citations"][0]["provenance"] == "live_search"

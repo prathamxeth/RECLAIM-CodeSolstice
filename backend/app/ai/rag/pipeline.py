@@ -187,8 +187,12 @@ async def converse_turn(
         )
 
     suggested_next_action: str | None = None
-    if needs_replan and chunks:
-        suggested_next_action = f"Try alternative channel via {chunks[0].source_title}"
+    if needs_replan:
+        suggested_next_action = (
+            f"Try alternative channel via {chunks[0].source_title}"
+            if chunks
+            else "Try an alternative official channel or contact the support helpline directly."
+        )
 
     return {
         "acknowledgment": (

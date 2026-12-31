@@ -41,6 +41,9 @@ class SituationClassification:
 _SAFETY_CATEGORIES = frozenset({"personal_safety_harassment", "physical_health_safety"})
 
 
+_BANK_ACCOUNT_RE = re.compile(r"\b(?:bank|savings|checking|current)\s+account\b")
+
+
 def _keyword_matches(keyword: str, lower_text: str) -> bool:
     if " " in keyword or "-" in keyword:
         return keyword in lower_text
@@ -52,9 +55,11 @@ def _keyword_matches(keyword: str, lower_text: str) -> bool:
 def classify_situation(text: str) -> SituationClassification:
     """Classify a situation into primary/secondary categories and safety urgency."""
     lower = text.lower()
+    device_lower = _BANK_ACCOUNT_RE.sub("bank", lower)
     scored: list[tuple[int, int, int, str]] = []
     for order, (cat, keywords) in enumerate(_CATEGORY_KEYWORDS.items()):
-        hits = sum(1 for kw in keywords if _keyword_matches(kw, lower))
+        target = device_lower if cat == "digital_device_recovery" else lower
+        hits = sum(1 for kw in keywords if _keyword_matches(kw, target))
         if hits > 0:
             safety_rank = 1 if cat in _SAFETY_CATEGORIES else 0
             scored.append((safety_rank, hits, -order, cat))
