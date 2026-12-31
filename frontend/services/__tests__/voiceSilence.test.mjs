@@ -3,10 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
-test("useVoiceRecorder implements 5s silence auto-stop and 10s empty-recording timeout", () => {
+test("useVoiceRecorder implements 3s silence auto-stop and 10s empty-recording timeout", () => {
   const hookPath = path.resolve(process.cwd(), "hooks/useVoiceRecorder.ts");
   const source = fs.readFileSync(hookPath, "utf8");
-  assert.equal(source.includes("now - lastSpeechAt >= 5000"), true);
+  assert.equal(source.includes("now - lastSpeechAt >= 3000"), true);
   assert.equal(source.includes("now - startedAt >= 10000"), true);
   assert.equal(source.includes("stoppedBySilence"), true);
 });

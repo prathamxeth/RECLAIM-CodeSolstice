@@ -153,7 +153,7 @@ export function useVoiceRecorder() {
             speechDetected = true;
             lastSpeechAt = now;
           } else if (
-            (speechDetected && now - lastSpeechAt >= 5000) ||
+            (speechDetected && now - lastSpeechAt >= 3000) ||
             (!speechDetected && now - startedAt >= 10000)
           ) {
             stoppedBySilence = true;
