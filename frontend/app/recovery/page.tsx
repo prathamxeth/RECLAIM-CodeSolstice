@@ -289,9 +289,23 @@ export default function RecoveryPage() {
       if (err instanceof DOMException && err.name === "AbortError") {
         return;
       }
-      setFollowUpError(
-        "Could not reach the follow-up service. Your question is preserved."
-      );
+      const status =
+        typeof err === "object" && err !== null && "status" in err
+          ? (err as { status?: number }).status
+          : undefined;
+      if (status === 401) {
+        setFollowUpError(
+          locale === "hi"
+            ? "आपका सत्र समाप्त हो गया है। कृपया पुनः साइन इन करें।"
+            : "Your session has expired. Please sign in again."
+        );
+      } else {
+        setFollowUpError(
+          locale === "hi"
+            ? "फ़ॉलो-अप सेवा से संपर्क नहीं हो सका। आपका प्रश्न सुरक्षित है।"
+            : "Could not reach the follow-up service. Your question is preserved."
+        );
+      }
     } finally {
       setFollowUpLoading(false);
     }
