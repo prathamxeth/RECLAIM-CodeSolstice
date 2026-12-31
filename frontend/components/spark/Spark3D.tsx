@@ -554,6 +554,13 @@ export function Spark3D({
 }: Spark3DProps) {
   const reducedMotion = Boolean(useReducedMotion());
   const pointerRef = useRef({ x: 0, y: 0 });
+  const dragContainerRef = useRef<HTMLDivElement | null>(null);
+  const dragOriginRef = useRef<{ x: number; y: number } | null>(null);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!interactive || reducedMotion) return;
+    dragOriginRef.current = { x: e.clientX, y: e.clientY };
+  };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!interactive || reducedMotion) return;
@@ -561,16 +568,37 @@ export function Spark3D({
     const x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     const y = -(((e.clientY - rect.top) / rect.height) * 2 - 1);
     pointerRef.current = { x, y };
+
+    if (dragOriginRef.current && dragContainerRef.current) {
+      const dx = Math.max(-16, Math.min(16, (e.clientX - dragOriginRef.current.x) * 0.25));
+      const dy = Math.max(-16, Math.min(16, (e.clientY - dragOriginRef.current.y) * 0.25));
+      gsap.to(dragContainerRef.current, { x: dx, y: dy, duration: 0.12, overwrite: "auto" });
+    }
+  };
+
+  const handlePointerRelease = () => {
+    pointerRef.current = { x: 0, y: 0 };
+    if (dragOriginRef.current && dragContainerRef.current) {
+      dragOriginRef.current = null;
+      gsap.to(dragContainerRef.current, {
+        x: 0,
+        y: 0,
+        duration: 0.65,
+        ease: "elastic.out(1, 0.45)",
+        overwrite: "auto",
+      });
+    }
   };
 
   return (
     <div
+      ref={dragContainerRef}
       role="img"
       aria-label={ariaLabel}
+      onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
-      onPointerLeave={() => {
-        pointerRef.current = { x: 0, y: 0 };
-      }}
+      onPointerUp={handlePointerRelease}
+      onPointerLeave={handlePointerRelease}
       style={{ width: size, height: size }}
       className={`relative select-none touch-none ${className}`}
     >
