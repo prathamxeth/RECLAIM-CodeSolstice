@@ -9,6 +9,12 @@ interface LiveWaveformProps {
   className?: string;
 }
 
+const LAYERS = [
+  { fill: "rgba(41, 84, 209, 0.28)", stroke: "rgba(41, 84, 209, 0.65)", scale: 1.0, phaseOffset: 0 },
+  { fill: "rgba(111, 143, 247, 0.26)", stroke: "rgba(111, 143, 247, 0.6)", scale: 0.82, phaseOffset: 1.1 },
+  { fill: "rgba(165, 180, 252, 0.24)", stroke: "rgba(165, 180, 252, 0.55)", scale: 0.64, phaseOffset: 2.2 },
+];
+
 export function LiveWaveform({
   analyserNode,
   isListening,
@@ -25,60 +31,80 @@ export function LiveWaveform({
     if (!ctx) return;
 
     const dpr = window.devicePixelRatio || 1;
-    const cssWidth = canvas.offsetWidth || 260;
-    const cssHeight = canvas.offsetHeight || 40;
+    const cssWidth = canvas.offsetWidth || 280;
+    const cssHeight = canvas.offsetHeight || 52;
     canvas.width = cssWidth * dpr;
     canvas.height = cssHeight * dpr;
     ctx.scale(dpr, dpr);
 
-    const dataArray = new Uint8Array(analyserNode.frequencyBinCount);
-    const pointCount = window.innerWidth < 768 ? 36 : 56;
-
+    const timeData = new Uint8Array(analyserNode.fftSize);
+    const pointCount = window.innerWidth < 768 ? 36 : 52;
     let rafId = 0;
-    let phase = 0;
+    let smoothedAmp = 0;
+
     const render = () => {
-      analyserNode.getByteFrequencyData(dataArray);
+      analyserNode.getByteTimeDomainData(timeData);
       ctx.clearRect(0, 0, cssWidth, cssHeight);
 
-      let sum = 0;
-      for (let i = 0; i < dataArray.length; i += 1) {
-        sum += dataArray[i];
+      let sumSq = 0;
+      for (let i = 0; i < timeData.length; i += 1) {
+        const norm = (timeData[i] - 128) / 128;
+        sumSq += norm * norm;
       }
-      const avgEnergy = Math.max(0.08, sum / (dataArray.length * 255));
-      phase += 0.14;
-
-      const grad = ctx.createLinearGradient(0, 0, cssWidth, 0);
-      grad.addColorStop(0, "rgba(41, 84, 209, 0.35)");
-      grad.addColorStop(0.5, "#2954D1");
-      grad.addColorStop(0.85, "#FFC94A");
-      grad.addColorStop(1, "rgba(255, 201, 74, 0.35)");
+      const rms = Math.sqrt(sumSq / timeData.length);
+      smoothedAmp = smoothedAmp * 0.72 + Math.min(1, rms * 3.2) * 0.28;
 
       const midY = cssHeight / 2;
       const stepX = cssWidth / (pointCount - 1);
 
-      ctx.beginPath();
-      for (let i = 0; i < pointCount; i += 1) {
-        const t = i / (pointCount - 1);
-        const envelope = Math.sin(t * Math.PI);
-        const idx = Math.floor(t * (dataArray.length * 0.5));
-        const freq = dataArray[idx] / 255;
-        const amp = (freq * 0.65 + avgEnergy * 0.35) * (cssHeight * 0.42) * envelope;
-        const y = midY + Math.sin(t * 10 + phase) * amp;
-        const x = i * stepX;
-        if (i === 0) {
-          ctx.moveTo(x, y);
-        } else {
-          const prevX = (i - 1) * stepX;
-          const xc = (prevX + x) / 2;
-          ctx.quadraticCurveTo(prevX, y, xc, y);
-        }
-      }
+      for (const layer of LAYERS) {
+        const topPoints: Array<{ x: number; y: number }> = [];
+        const bottomPoints: Array<{ x: number; y: number }> = [];
 
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = 2.25;
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      ctx.stroke();
+        for (let i = 0; i < pointCount; i += 1) {
+          const t = i / (pointCount - 1);
+          const envelope = Math.sin(t * Math.PI);
+          const sampleIdx = Math.floor(t * (timeData.length - 1));
+          const sample = Math.abs((timeData[sampleIdx] - 128) / 128);
+          const amp =
+            (smoothedAmp * 0.6 + sample * 0.4) *
+            (cssHeight * 0.44) *
+            envelope *
+            layer.scale;
+          const x = i * stepX;
+          const waveShape =
+            0.55 +
+            0.45 * Math.abs(Math.sin(t * Math.PI * 3 + layer.phaseOffset));
+          const offset = amp * waveShape;
+          topPoints.push({ x, y: midY - offset });
+          bottomPoints.push({ x, y: midY + offset });
+        }
+
+        ctx.beginPath();
+        ctx.moveTo(topPoints[0].x, topPoints[0].y);
+        for (let i = 1; i < topPoints.length; i += 1) {
+          const prev = topPoints[i - 1];
+          const curr = topPoints[i];
+          const xc = (prev.x + curr.x) / 2;
+          const yc = (prev.y + curr.y) / 2;
+          ctx.quadraticCurveTo(prev.x, prev.y, xc, yc);
+        }
+        ctx.lineTo(bottomPoints[bottomPoints.length - 1].x, bottomPoints[bottomPoints.length - 1].y);
+        for (let i = bottomPoints.length - 2; i >= 0; i -= 1) {
+          const next = bottomPoints[i + 1];
+          const curr = bottomPoints[i];
+          const xc = (next.x + curr.x) / 2;
+          const yc = (next.y + curr.y) / 2;
+          ctx.quadraticCurveTo(next.x, next.y, xc, yc);
+        }
+        ctx.closePath();
+
+        ctx.fillStyle = layer.fill;
+        ctx.fill();
+        ctx.strokeStyle = layer.stroke;
+        ctx.lineWidth = 1.25;
+        ctx.stroke();
+      }
 
       rafId = requestAnimationFrame(render);
     };
@@ -100,7 +126,7 @@ export function LiveWaveform({
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className={`h-9 w-full bg-transparent ${className}`}
+      className={`h-13 w-full bg-transparent ${className}`}
     />
   );
 }

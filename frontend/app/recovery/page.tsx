@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
 import { AnalysisPixelMatrix } from "@/components/AnalysisPixelMatrix";
 import { SparkAvatar } from "@/components/spark/SparkAvatar";
+import { Spark3D } from "@/components/spark/Spark3D";
 import { SparkCheckIn } from "@/components/spark/SparkCheckIn";
 import { RecoveryFeedback } from "@/components/spark/RecoveryFeedback";
 import { RecoveryProgress } from "@/components/motion/RecoveryProgress";
@@ -417,10 +418,17 @@ export default function RecoveryPage() {
                   {plan.title}
                 </h2>
                 <div className="mt-3 flex items-center gap-3">
-                  <SparkAvatar
-                    mood={mood ?? "neutral"}
-                    activity={allCompleted ? "celebrating" : "supporting"}
-                    size={48}
+                  <Spark3D
+                    state={
+                      plan.status === "resolved"
+                        ? "resolution"
+                        : sparkActionId
+                          ? "completion"
+                          : followUpLoading
+                            ? "understanding"
+                            : "welcome"
+                    }
+                    size="clamp(84px, 12vw, 120px)"
                   />
                   <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
                     {getSupportiveAcknowledgment(mood, plan.title)}

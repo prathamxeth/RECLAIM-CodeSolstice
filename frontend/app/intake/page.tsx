@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
 import { useLocale } from "@/components/LocaleProvider";
 import { LanguageSelector } from "@/components/voice/LanguageSelector";
+import { Spark3D } from "@/components/spark/Spark3D";
 import { AccountMenu } from "@/components/AccountMenu";
 import { VoiceComposer } from "@/components/voice/VoiceComposer";
 import { EditorialReveal } from "@/components/motion/EditorialReveal";
@@ -22,6 +23,7 @@ export default function IntakePage() {
   const reducedMotion = useReducedMotion();
 
   const [situation, setSituation] = useState("");
+  const [isListening, setIsListening] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -108,6 +110,9 @@ export default function IntakePage() {
 
       {/* Main Intake Composition */}
       <main className="mx-auto my-auto flex w-full max-w-2xl flex-col items-start py-10 sm:py-14">
+        <div className="mb-4 flex items-center gap-4">
+          <Spark3D state={isListening ? "listening" : "intake"} size="clamp(132px, 19vw, 184px)" />
+        </div>
         <EditorialReveal>
           <BlurText
             as="h1"
@@ -142,6 +147,7 @@ export default function IntakePage() {
                 value={situation}
                 onChange={handleSituationChange}
                 onSubmit={(val) => submitSituation(val)}
+                onListeningChange={setIsListening}
                 placeholder={messages.intake.placeholder}
                 disabled={submitting}
               />

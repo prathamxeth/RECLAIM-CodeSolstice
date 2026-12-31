@@ -6,17 +6,18 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
 import { AnalysisPixelMatrix } from "@/components/AnalysisPixelMatrix";
+import { RAGThinkingIndicator } from "@/components/motion/RAGThinkingIndicator";
 import { AmbientParticles } from "@/components/motion/AmbientParticles";
 import { StatusShimmer } from "@/components/motion/StatusShimmer";
 import { StatusTransition } from "@/components/motion/StatusTransition";
-import { SparkAvatar } from "@/components/spark/SparkAvatar";
+import { Spark3D, type Spark3DState } from "@/components/spark/Spark3D";
 import { useLocale } from "@/components/LocaleProvider";
 import { LanguageSelector } from "@/components/voice/LanguageSelector";
 import { AccountMenu } from "@/components/AccountMenu";
 import { EditorialReveal } from "@/components/motion/EditorialReveal";
 import BlurText from "@/components/BlurText";
 import { getAnalysisMoodReassurance, loadSavedMood } from "@/lib/emotionalSupport";
-import type { SparkActivity, SparkMood } from "@/lib/sparkMotion";
+import type { SparkMood } from "@/lib/sparkMotion";
 import { PETERIK_EASE, softFadeUp } from "@/lib/motion";
 import {
   DEV_LAPTOP_CRASH_FIXTURE,
@@ -51,18 +52,14 @@ export default function AnalysisPage() {
     return () => clearTimeout(timer);
   }, [locale, router]);
 
-  const sparkActivity: SparkActivity =
-    stage === "retrieving"
-      ? "listening"
-      : stage === "grounding"
-        ? "supporting"
-        : stage === "planning"
-          ? "thinking"
-          : stage === "ready"
-            ? "celebrating"
-            : stage === "unavailable"
-              ? "unavailable"
-              : "understanding";
+  const spark3DState: Spark3DState =
+    stage === "retrieving" || stage === "grounding"
+      ? "retrieval"
+      : stage === "planning"
+        ? "planning"
+        : stage === "ready"
+          ? "completion"
+          : "understanding";
   const [loading, setLoading] = useState(true);
   const [slowConnection, setSlowConnection] = useState(false);
 
@@ -262,7 +259,8 @@ export default function AnalysisPage() {
           />
           <div className="relative z-10 flex items-center gap-6">
             <AnalysisPixelMatrix stage={stage} isIndeterminate={loading} />
-            <SparkAvatar mood={mood} activity={sparkActivity} size={64} />
+            <RAGThinkingIndicator stage={stage} />
+            <Spark3D state={spark3DState} size="clamp(160px, 22vw, 300px)" />
           </div>
           <div className="relative z-10 text-sm font-medium text-[var(--text-primary)]">
             <StatusShimmer active={stage !== "ready" && stage !== "unavailable"}>

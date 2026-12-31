@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocale } from "@/components/LocaleProvider";
 import { useVoiceRecorder } from "@/hooks/useVoiceRecorder";
 import { transcribeAudio, VoiceServiceUnavailableError } from "@/lib/voiceApi";
@@ -13,6 +13,7 @@ interface VoiceComposerProps {
   value: string;
   onChange: (next: string) => void;
   onSubmit: (text: string) => void;
+  onListeningChange?: (listening: boolean) => void;
   placeholder?: string;
   disabled?: boolean;
 }
@@ -21,12 +22,64 @@ export function VoiceComposer({
   value,
   onChange,
   onSubmit,
+  onListeningChange,
   placeholder,
   disabled = false,
 }: VoiceComposerProps) {
-  const { speechLanguage, messages } = useLocale();
+  const { locale, speechLanguage, messages } = useLocale();
   const recorder = useVoiceRecorder();
   const [transcribing, setTranscribing] = useState(false);
+  const [interimText, setInterimText] = useState("");
+
+  useEffect(() => {
+    onListeningChange?.(recorder.state === "listening");
+  }, [recorder.state, onListeningChange]);
+
+  useEffect(() => {
+    if (recorder.state !== "listening") return;
+    const SpeechRec =
+      (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown })
+        .SpeechRecognition ||
+      (window as unknown as { webkitSpeechRecognition?: new () => unknown })
+        .webkitSpeechRecognition;
+    if (!SpeechRec) return;
+
+    const recognition = new SpeechRec() as {
+      continuous: boolean;
+      interimResults: boolean;
+      lang: string;
+      onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
+      onerror: (() => void) | null;
+      start: () => void;
+      stop: () => void;
+    };
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = locale === "hi" ? "hi-IN" : "en-US";
+    recognition.onresult = (event) => {
+      let interim = "";
+      for (let i = 0; i < event.results.length; i += 1) {
+        if (!event.results[i].isFinal) {
+          interim += event.results[i][0]?.transcript ?? "";
+        }
+      }
+      setInterimText(interim.trim());
+    };
+    recognition.onerror = () => {};
+    try {
+      recognition.start();
+    } catch {
+      // ignore
+    }
+    return () => {
+      try {
+        recognition.stop();
+      } catch {
+        // ignore
+      }
+      setInterimText("");
+    };
+  }, [recorder.state, locale]);
 
   const handleStopAndTranscribe = async () => {
     recorder.stopRecording();
@@ -137,6 +190,11 @@ export function VoiceComposer({
         </div>
       )}
 
+      {interimText && (
+        <p className="text-xs italic text-[var(--text-secondary)]" aria-live="polite">
+          {interimText}
+        </p>
+      )}
       {recorder.errorMessage && (
         <p className="text-xs text-[var(--text-secondary)]" role="status">
           {recorder.errorMessage}
