@@ -106,15 +106,22 @@ async function proxyRequest(
     }
   }
 
-  const data = await upstream.text();
   const upstreamRequestId = upstream.headers.get("X-Request-ID") || requestId;
+  const isNullBody =
+    upstream.status === 204 ||
+    upstream.status === 205 ||
+    upstream.status === 304;
+  const data = isNullBody ? null : await upstream.text();
+  const headers: Record<string, string> = {
+    "X-Request-ID": upstreamRequestId,
+  };
+  if (!isNullBody) {
+    headers["Content-Type"] =
+      upstream.headers.get("Content-Type") || "application/json";
+  }
   const res = new NextResponse(data, {
     status: upstream.status,
-    headers: {
-      "Content-Type":
-        upstream.headers.get("Content-Type") || "application/json",
-      "X-Request-ID": upstreamRequestId,
-    },
+    headers,
   });
   if (refreshedTokens) {
     setAuthCookies(res, refreshedTokens.access_token, refreshedTokens.refresh_token);
