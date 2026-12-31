@@ -612,7 +612,7 @@ export default function RecoveryPage() {
                 <div className="flex items-center gap-3">
                   <Spark3D
                     state={followUpLoading ? "understanding" : "welcome"}
-                    size={48}
+                    size="clamp(72px, 10vw, 104px)"
                     interactive={false}
                   />
                   <div>

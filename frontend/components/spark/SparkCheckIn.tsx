@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { SparkAvatar } from "@/components/spark/SparkAvatar";
+import { SparkMini } from "@/components/spark/SparkMini";
 import { SparkMoodPicker } from "@/components/spark/SparkMoodPicker";
 import type { SparkMood } from "@/lib/sparkMotion";
 
@@ -24,11 +24,7 @@ export function SparkCheckIn({
       className="w-full space-y-4 border-t border-[var(--border)] pt-6"
     >
       <div className="flex items-center gap-4">
-        <SparkAvatar
-          mood={selected ?? "neutral"}
-          activity="listening"
-          size={64}
-        />
+        <SparkMini mood={selected ?? "neutral"} size={56} />
         <div>
           <h2 className="font-[family-name:var(--font-serif)] text-2xl text-[var(--text)]">
             {heading}

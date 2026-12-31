@@ -30,8 +30,8 @@ export function SparkMini({ mood = "neutral", size = 28 }: SparkMiniProps) {
       <path
         d="M16 2 C19.5 9.5, 22.5 12.5, 30 16 C22.5 19.5, 19.5 22.5, 16 30 C12.5 22.5, 9.5 19.5, 2 16 C9.5 12.5, 12.5 9.5, 16 2 Z"
         fill="url(#spark-mini-glass)"
-        stroke="#E2ECFF"
-        strokeWidth="1"
+        stroke="#AFC4FF"
+        strokeWidth="1.25"
       />
       <circle cx="13.2" cy="14.6" r="1.15" fill="#0F1E42" />
       <circle cx="18.8" cy="14.6" r="1.15" fill="#0F1E42" />
