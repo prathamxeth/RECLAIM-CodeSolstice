@@ -9,8 +9,16 @@ test("proxy route handles 204/205/304 null-body statuses without passing a body"
     "app/api/proxy/[...path]/route.ts"
   );
   const source = fs.readFileSync(routePath, "utf8");
-  assert.equal(source.includes("upstream.status === 204"), true);
-  assert.equal(source.includes("isNullBody ? null : await upstream.text()"), true);
+  assert.equal(
+    source.includes("upstream.status === 204") ||
+      source.includes("NULL_BODY_STATUSES.has(upstream.status)"),
+    true
+  );
+  assert.equal(
+    source.includes("isNullBody ? null : normalized.body") ||
+      source.includes("isNullBody ? null : await upstream.text()"),
+    true
+  );
 });
 
 test("null-body Response(null, { status: 204 }) constructs cleanly", () => {
