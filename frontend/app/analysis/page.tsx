@@ -38,6 +38,10 @@ const STAGE_LABELS: Record<PixelMatrixStage, string> = {
 export default function AnalysisPage() {
   const router = useRouter();
   const { locale, messages } = useLocale();
+  const localeRef = useRef(locale);
+  useEffect(() => {
+    localeRef.current = locale;
+  }, [locale]);
   const reducedMotion = useReducedMotion();
   const abortRef = useRef<AbortController | null>(null);
 
@@ -49,7 +53,7 @@ export default function AnalysisPage() {
       setMood(loadSavedMood() ?? "neutral");
     }, 0);
     return () => clearTimeout(timer);
-  }, [locale, router]);
+  }, [router]);
 
   const spark3DState: Spark3DState =
     stage === "retrieving" || stage === "grounding"
@@ -96,16 +100,27 @@ export default function AnalysisPage() {
       return;
     }
 
+    let idempotencyKey = "";
+    try {
+      idempotencyKey = sessionStorage.getItem("reclaim_analysis_idempotency_key") || "";
+      if (!idempotencyKey) {
+        idempotencyKey = crypto.randomUUID();
+        sessionStorage.setItem("reclaim_analysis_idempotency_key", idempotencyKey);
+      }
+    } catch {
+      idempotencyKey = crypto.randomUUID();
+    }
+
     try {
       const res = await fetch("/api/ai/stream", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ situation: description }),
+        body: JSON.stringify({ situation: description, idempotency_key: idempotencyKey }),
         signal: controller.signal,
       });
       if (res.status === 401) {
         setError(
-          locale === "hi"
+          localeRef.current === "hi"
             ? "आपका सत्र समाप्त हो गया है। जारी रखने के लिए कृपया साइन इन करें।"
             : "Please sign in to continue your recovery analysis."
         );
@@ -162,7 +177,7 @@ export default function AnalysisPage() {
     } finally {
       setLoading(false);
     }
-  }, [locale, router]);
+  }, [router]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
