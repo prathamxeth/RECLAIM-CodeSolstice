@@ -6,7 +6,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
 import { AnalysisPixelMatrix } from "@/components/AnalysisPixelMatrix";
-import { SparkAvatar } from "@/components/spark/SparkAvatar";
 import { Spark3D } from "@/components/spark/Spark3D";
 import { SparkCheckIn } from "@/components/spark/SparkCheckIn";
 import { RecoveryFeedback } from "@/components/spark/RecoveryFeedback";
@@ -344,15 +343,6 @@ export default function RecoveryPage() {
       ? plan.actions.filter((a) => !a.completed).slice(0, 1)
       : plan?.actions ?? [];
 
-  const followUpActivity: SparkActivity = followUpLoading
-    ? "thinking"
-    : followUpError
-      ? "unavailable"
-      : followUpAnswer
-        ? "supporting"
-        : followUp.trim().length > 0
-          ? "listening"
-          : "idle";
 
   return (
     <div className="flex min-h-dvh flex-col justify-between px-6 py-6 sm:px-10 sm:py-8 lg:px-16 lg:py-10">
