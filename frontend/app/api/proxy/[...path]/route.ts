@@ -7,6 +7,8 @@ import {
   setAuthCookies,
 } from "@/lib/bffAuth";
 
+export const maxDuration = 60;
+
 function resolveRequestId(req: NextRequest): string {
   const raw = req.headers.get("X-Request-ID")?.trim();
   if (raw && /^[A-Za-z0-9._-]{1,64}$/.test(raw)) {
