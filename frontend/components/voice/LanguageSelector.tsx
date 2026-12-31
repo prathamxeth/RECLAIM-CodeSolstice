@@ -16,8 +16,8 @@ export function LanguageSelector({ className = "" }: { className?: string }) {
         onClick={() => setLocale("en")}
         className={`min-h-[36px] rounded px-2.5 py-1 transition-colors active:scale-95 ${
           locale === "en"
-            ? "bg-[var(--accent-cobalt)] text-white"
-            : "text-[var(--text-secondary)]"
+            ? "bg-[var(--primary)] text-white shadow-sm"
+            : "text-[var(--text-secondary)] hover:text-[var(--text)]"
         }`}
       >
         EN
@@ -27,8 +27,8 @@ export function LanguageSelector({ className = "" }: { className?: string }) {
         onClick={() => setLocale("hi")}
         className={`min-h-[36px] rounded px-2.5 py-1 transition-colors active:scale-95 ${
           locale === "hi"
-            ? "bg-[var(--accent-cobalt)] text-white"
-            : "text-[var(--text-secondary)]"
+            ? "bg-[var(--primary)] text-white shadow-sm"
+            : "text-[var(--text-secondary)] hover:text-[var(--text)]"
         }`}
       >
         हिन्दी

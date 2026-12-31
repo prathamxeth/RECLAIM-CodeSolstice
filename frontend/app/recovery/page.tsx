@@ -620,10 +620,10 @@ export default function RecoveryPage() {
             >
               <div className="space-y-4 border-t border-[var(--border)] pt-6 lg:border-t-0 lg:pt-0">
                 <div className="flex items-center gap-3">
-                  <SparkAvatar
-                    mood={mood ?? "neutral"}
-                    activity={followUpActivity}
-                    size={44}
+                  <Spark3D
+                    state={followUpLoading ? "understanding" : "welcome"}
+                    size={48}
+                    interactive={false}
                   />
                   <div>
                     <h3 className="font-[family-name:var(--font-serif)] text-2xl text-[var(--text)]">
