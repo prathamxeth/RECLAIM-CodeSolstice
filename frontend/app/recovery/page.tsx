@@ -534,10 +534,11 @@ export default function RecoveryPage() {
     setShowResolutionConfirm(true);
   };
 
+  const planActions = Array.isArray(plan?.actions) ? plan.actions : [];
   const completedCount = plan
-    ? plan.actions.filter((a) => a.completed).length
+    ? planActions.filter((a) => a.completed).length
     : 0;
-  const totalCount = plan ? plan.actions.length : 0;
+  const totalCount = plan ? planActions.length : 0;
   const progressPct =
     totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
   const allCompleted = totalCount > 0 && completedCount === totalCount;
@@ -545,8 +546,8 @@ export default function RecoveryPage() {
   const isDistressed = mood === "anxious" || mood === "overwhelmed";
   const visibleActions =
     plan && isDistressed && !viewFullPlan
-      ? plan.actions.filter((a) => !a.completed).slice(0, 1)
-      : plan?.actions ?? [];
+      ? planActions.filter((a) => !a.completed).slice(0, 1)
+      : planActions;
 
 
   return (
@@ -649,7 +650,7 @@ export default function RecoveryPage() {
                   </button>
                 )}
                 {(() => {
-                  const nextAction = plan ? selectNextAction(plan.actions) : null;
+                  const nextAction = plan ? selectNextAction(planActions) : null;
                   const nextSpeech = buildNextStepSpeechText(nextAction);
                   if (!nextAction || !nextSpeech) return null;
                   return (
