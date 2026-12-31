@@ -2,13 +2,13 @@ name: CI
 
 on:
   push:
-    branches: [main, develop, "feature/*"]
+    branches: [main, develop, "feature/*", "integration/reclaim-conversation-v1"]
   pull_request:
-    branches: [main, develop]
+    branches: [main, develop, "integration/reclaim-conversation-v1"]
 
 jobs:
   frontend:
-    name: Frontend Lint, Typecheck & Build
+    name: Frontend Lint, Typecheck, Tests & Build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -23,6 +23,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npx tsc --noEmit
+      - run: node --test services/__tests__/*.mjs
       - run: npm run build
 
   backend:
