@@ -181,8 +181,9 @@ export default function DashboardPage() {
           ) : (
             <ul className="divide-y divide-[var(--border)]">
               {filtered.map((item) => {
-                const done = item.actions.filter((a) => a.completed).length;
-                const total = item.actions.length;
+                const actions = Array.isArray(item.actions) ? item.actions : [];
+                const done = actions.filter((a) => a.completed).length;
+                const total = actions.length;
                 const pct = total > 0 ? Math.round((done / total) * 100) : 0;
 
                 return (
