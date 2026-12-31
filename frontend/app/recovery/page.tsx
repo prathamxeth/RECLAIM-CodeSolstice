@@ -31,7 +31,7 @@ import {
   loadSavedMood,
   saveMood,
 } from "@/lib/emotionalSupport";
-import type { SparkActivity, SparkMood } from "@/lib/sparkMotion";
+import type { SparkMood } from "@/lib/sparkMotion";
 import { blurToFocus, PETERIK_EASE, softFadeUp } from "@/lib/motion";
 import {
   DEV_LAPTOP_CRASH_FIXTURE,
