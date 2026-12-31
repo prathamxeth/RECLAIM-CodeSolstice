@@ -1,9 +1,14 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { BACKEND_URL, getTokens, isSameOrigin } from "@/lib/bffAuth";
+import {
+  classifyProxyFetchError,
+  createUpstreamSignal,
+} from "@/lib/bffProxyUtils";
 
-const AI_SERVICE_URL =
-  process.env.AI_SERVICE_URL || "https://reclaim-codesolstice-bx5l.onrender.com";
+export const maxDuration = 60;
+
+const AI_SERVICE_URL = process.env.AI_SERVICE_URL?.trim() || "";
 const AI_SERVICE_API_KEY = process.env.AI_SERVICE_API_KEY || "";
 
 export async function POST(req: NextRequest) {
@@ -16,11 +21,41 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ detail: "Unauthorized" }, { status: 401 });
   }
 
-  const authCheck = await fetch(`${BACKEND_URL}/api/v1/users/me`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-  if (!authCheck.ok) {
+  if (!AI_SERVICE_URL) {
+    return NextResponse.json(
+      { detail: "ai_service_not_configured" },
+      { status: 503 }
+    );
+  }
+
+  let authCheck: Response;
+  const authSignal = createUpstreamSignal(req.signal, 15_000);
+  try {
+    authCheck = await fetch(`${BACKEND_URL}/api/v1/users/me`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      signal: authSignal.signal,
+    });
+  } catch (err) {
+    const classified = classifyProxyFetchError(
+      err,
+      req.signal.aborted,
+      authSignal.didTimeout()
+    );
+    return NextResponse.json(
+      { detail: classified.code, message: classified.message },
+      { status: classified.status }
+    );
+  } finally {
+    authSignal.cleanup();
+  }
+  if (authCheck.status === 401 || authCheck.status === 403) {
     return NextResponse.json({ detail: "Unauthorized" }, { status: 401 });
+  }
+  if (!authCheck.ok) {
+    return NextResponse.json(
+      { detail: "auth_verification_unavailable" },
+      { status: authCheck.status >= 500 ? authCheck.status : 502 }
+    );
   }
 
   const rawBody = await req.text();
@@ -37,22 +72,38 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ detail: "Invalid JSON" }, { status: 400 });
   }
 
-  const upstream = await fetch(`${AI_SERVICE_URL}/api/v1/ai/analyze/stream`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(AI_SERVICE_API_KEY
-        ? { Authorization: `Bearer ${AI_SERVICE_API_KEY}` }
-        : {}),
-    },
-    body: JSON.stringify({ situation: situationText }),
-    signal: req.signal,
-  });
+  let upstream: Response;
+  const upstreamSignal = createUpstreamSignal(req.signal, 50_000);
+  try {
+    upstream = await fetch(`${AI_SERVICE_URL}/api/v1/ai/analyze/stream`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(AI_SERVICE_API_KEY
+          ? { Authorization: `Bearer ${AI_SERVICE_API_KEY}` }
+          : {}),
+      },
+      body: JSON.stringify({ situation: situationText }),
+      signal: upstreamSignal.signal,
+    });
+  } catch (err) {
+    upstreamSignal.cleanup();
+    const classified = classifyProxyFetchError(
+      err,
+      req.signal.aborted,
+      upstreamSignal.didTimeout()
+    );
+    return NextResponse.json(
+      { detail: classified.code, message: classified.message },
+      { status: classified.status }
+    );
+  }
 
   if (!upstream.ok || !upstream.body) {
+    upstreamSignal.cleanup();
     return NextResponse.json(
       { detail: "ai_service_unavailable" },
-      { status: 503 }
+      { status: upstream.status >= 500 ? upstream.status : 503 }
     );
   }
 
@@ -63,6 +114,7 @@ export async function POST(req: NextRequest) {
   const stream = new ReadableStream({
     async start(controller) {
       let buffer = "";
+      let terminalEmitted = false;
       try {
         while (true) {
           const { done, value } = await reader.read();
@@ -74,7 +126,7 @@ export async function POST(req: NextRequest) {
           for (const block of blocks) {
             const line = block.trim();
             if (!line.startsWith("data:")) continue;
-            const event = JSON.parse(line.slice(5).trim()) as {
+            let event: {
               stage: string;
               plan?: {
                 title?: string;
@@ -90,6 +142,11 @@ export async function POST(req: NextRequest) {
                 }[];
               };
             };
+            try {
+              event = JSON.parse(line.slice(5).trim());
+            } catch {
+              continue;
+            }
 
             if (event.stage === "ready" && event.plan) {
               const actions = (event.plan.actions ?? []).map((a, idx) => ({
@@ -122,6 +179,7 @@ export async function POST(req: NextRequest) {
               );
 
               if (!persistRes.ok) {
+                terminalEmitted = true;
                 controller.enqueue(
                   encoder.encode(
                     `data: ${JSON.stringify({
@@ -142,15 +200,41 @@ export async function POST(req: NextRequest) {
                   situation: persisted,
                 },
               };
+              terminalEmitted = true;
               controller.enqueue(
                 encoder.encode(`data: ${JSON.stringify(persistedEvent)}\n\n`)
               );
             } else {
+              if (event.stage === "unavailable" || event.stage === "error") {
+                terminalEmitted = true;
+              }
               controller.enqueue(encoder.encode(`${block}\n\n`));
             }
           }
         }
+        if (!terminalEmitted && !req.signal.aborted) {
+          controller.enqueue(
+            encoder.encode(
+              `data: ${JSON.stringify({
+                stage: "unavailable",
+                message: "Analysis stream ended unexpectedly.",
+              })}\n\n`
+            )
+          );
+        }
+      } catch {
+        if (!terminalEmitted && !req.signal.aborted) {
+          controller.enqueue(
+            encoder.encode(
+              `data: ${JSON.stringify({
+                stage: "unavailable",
+                message: "Analysis stream interrupted.",
+              })}\n\n`
+            )
+          );
+        }
       } finally {
+        upstreamSignal.cleanup();
         controller.close();
       }
     },
