@@ -8,6 +8,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { useLocale } from "@/components/LocaleProvider";
 import { LanguageSelector } from "@/components/voice/LanguageSelector";
 import { Spark3D } from "@/components/spark/Spark3D";
+import { AmbientStrands } from "@/components/motion/AmbientStrands";
 import { AccountMenu } from "@/components/AccountMenu";
 import { VoiceComposer } from "@/components/voice/VoiceComposer";
 import { EditorialReveal } from "@/components/motion/EditorialReveal";
@@ -124,7 +125,8 @@ export default function IntakePage() {
 
       {/* Main Intake Composition */}
       <main className="mx-auto my-auto flex w-full max-w-2xl flex-col items-start py-10 sm:py-14">
-        <div className="mb-4 flex items-center gap-4">
+        <div className="relative mb-4 flex items-center gap-4">
+          <AmbientStrands className="absolute -inset-x-12 -inset-y-6 w-[140%] max-w-none" />
           <Spark3D state={isListening ? "listening" : "intake"} size="clamp(132px, 19vw, 184px)" />
         </div>
         <EditorialReveal>

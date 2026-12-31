@@ -7,6 +7,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { PixelCrossGrid } from "@/components/PixelCrossGrid";
 import { SplashScreen } from "@/components/SplashScreen";
 import { Spark3D } from "@/components/spark/Spark3D";
+import { AmbientStrands } from "@/components/motion/AmbientStrands";
 import { useLocale } from "@/components/LocaleProvider";
 import { LanguageSelector } from "@/components/voice/LanguageSelector";
 import { EditorialReveal } from "@/components/motion/EditorialReveal";
@@ -78,7 +79,8 @@ export default function WelcomePage() {
           {locale === "hi" ? "नमस्ते," : "Hello,"}
         </motion.p>
 
-        <div className="my-7 flex flex-wrap items-center gap-6 sm:my-9">
+        <div className="relative my-7 flex flex-wrap items-center gap-6 sm:my-9">
+          <AmbientStrands className="absolute -inset-x-10 -inset-y-8 w-[120%] max-w-none" />
           <PixelCrossGrid />
           <Spark3D state="welcome" size="clamp(130px, 18vw, 260px)" />
         </div>
