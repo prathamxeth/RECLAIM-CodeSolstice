@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import re
 
 
 SITUATION_CATEGORIES = (
@@ -40,12 +41,20 @@ class SituationClassification:
 _SAFETY_CATEGORIES = frozenset({"personal_safety_harassment", "physical_health_safety"})
 
 
+def _keyword_matches(keyword: str, lower_text: str) -> bool:
+    if " " in keyword or "-" in keyword:
+        return keyword in lower_text
+    if len(keyword) <= 4:
+        return bool(re.search(rf"\b{re.escape(keyword)}\b", lower_text))
+    return bool(re.search(rf"\b{re.escape(keyword)}", lower_text))
+
+
 def classify_situation(text: str) -> SituationClassification:
     """Classify a situation into primary/secondary categories and safety urgency."""
     lower = text.lower()
     scored: list[tuple[int, int, int, str]] = []
     for order, (cat, keywords) in enumerate(_CATEGORY_KEYWORDS.items()):
-        hits = sum(1 for kw in keywords if kw in lower)
+        hits = sum(1 for kw in keywords if _keyword_matches(kw, lower))
         if hits > 0:
             safety_rank = 1 if cat in _SAFETY_CATEGORIES else 0
             scored.append((safety_rank, hits, -order, cat))

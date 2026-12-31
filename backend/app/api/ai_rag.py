@@ -187,6 +187,7 @@ async def follow_up_adapter(
             top_k=3,
             scenario_hint=scenario_hint,
             category=classification.primary_category,
+            secondary_categories=classification.secondary_categories,
         )
         if not chunks:
             raise HTTPException(status_code=503, detail="ai_service_unavailable")

@@ -1,5 +1,5 @@
 from app.ai.rag.chunker import KnowledgeChunk
-from app.ai.retrieval.live_search import is_safe_http_url
+from app.ai.retrieval.live_search import is_reliable_evidence_url
 
 
 def _chunk_provenance(chunk: KnowledgeChunk) -> str:
@@ -14,7 +14,7 @@ def validate_citations(
     allowed = {
         c.source_url: c
         for c in retrieved
-        if is_safe_http_url(c.source_url)
+        if is_reliable_evidence_url(c.source_url)
     }
     validated_actions = []
     for idx, action in enumerate(plan.get("actions", [])):
@@ -60,7 +60,7 @@ def validate_follow_up_citations(
     allowed = {
         c.source_url: c
         for c in retrieved
-        if is_safe_http_url(c.source_url)
+        if is_reliable_evidence_url(c.source_url)
     }
     sources = []
     seen: set[str] = set()

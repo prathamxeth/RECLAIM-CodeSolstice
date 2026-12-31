@@ -16,6 +16,20 @@ logger = logging.getLogger(__name__)
 
 _DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
 _ALLOWED_SCHEMES = {"http", "https"}
+_UNRELIABLE_SOCIAL_DOMAINS = (
+    "instagram.com",
+    "facebook.com",
+    "fb.com",
+    "tiktok.com",
+    "x.com",
+    "twitter.com",
+    "threads.net",
+    "youtube.com",
+    "youtu.be",
+    "reddit.com",
+    "quora.com",
+    "pinterest.com",
+)
 _FRESHNESS_KEYWORDS = (
     "latest",
     "current",
@@ -87,6 +101,17 @@ def is_safe_http_url(url: str | None) -> bool:
         return False
     parsed = urlparse(candidate)
     return parsed.scheme.lower() in _ALLOWED_SCHEMES and bool(parsed.netloc)
+
+
+def is_reliable_evidence_url(url: str | None) -> bool:
+    """Return True for safe HTTP(S) URLs excluding unreliable social-media/UGC domains."""
+    if not is_safe_http_url(url):
+        return False
+    host = urlparse(url.strip()).netloc.lower()
+    return not any(
+        host == domain or host.endswith(f".{domain}")
+        for domain in _UNRELIABLE_SOCIAL_DOMAINS
+    )
 
 
 @dataclass(frozen=True)
@@ -237,7 +262,7 @@ def _extract_grounding_evidences(
         if not isinstance(web, dict):
             continue
         url = str(web.get("uri") or "").strip()
-        if not is_safe_http_url(url) or url in seen_urls:
+        if not is_reliable_evidence_url(url) or url in seen_urls:
             continue
         seen_urls.add(url)
 
@@ -378,7 +403,7 @@ def _extract_tavily_evidences(
         if not isinstance(item, dict):
             continue
         url = str(item.get("url") or "").strip()
-        if not is_safe_http_url(url) or url in seen_urls:
+        if not is_reliable_evidence_url(url) or url in seen_urls:
             continue
         seen_urls.add(url)
 
@@ -534,6 +559,7 @@ def sanitize_search_query(
     text: str,
     *,
     category: str | None = None,
+    secondary_categories: list[str] | None = None,
     max_len: int = 160,
 ) -> str:
     """Build a privacy-safe, non-PII topical search query from user text."""
@@ -547,7 +573,12 @@ def sanitize_search_query(
     # Keep only concise topical words so raw personal narratives are never sent verbatim.
     words = [w for w in cleaned.split(" ") if len(w) > 2][:14]
     topical = " ".join(words)
-    hint = _CATEGORY_QUERY_HINTS.get(category or "", "")
+
+    # Prefer hints for uncovered domains (especially safety/financial) when multi-domain.
+    all_cats = [c for c in [category, *(secondary_categories or [])] if c]
+    uncovered = [c for c in all_cats if c not in _CURATED_CATEGORIES]
+    hint_cat = uncovered[0] if uncovered else (category or "")
+    hint = _CATEGORY_QUERY_HINTS.get(hint_cat, "")
 
     combined = f"{topical} {hint}".strip() if topical else hint
     return combined[:max_len].strip()
@@ -565,11 +596,13 @@ def should_trigger_live_search(
     query: str,
     *,
     category: str | None = None,
+    secondary_categories: list[str] | None = None,
 ) -> bool:
-    """Return True only when curated RAG is empty or external/current info is needed."""
+    """Return True when curated RAG is empty or any active domain lacks curated coverage."""
     if not curated_chunks:
         return True
-    if category and category not in _CURATED_CATEGORIES:
+    active_domains = [c for c in [category, *(secondary_categories or [])] if c]
+    if any(dom not in _CURATED_CATEGORIES for dom in active_domains):
         return True
     lower = (query or "").lower()
     needs_fresh = any(kw in lower for kw in _FRESHNESS_KEYWORDS)

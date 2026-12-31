@@ -36,7 +36,7 @@ _STOPWORDS = {
 }
 
 _SCENARIO_KEYWORDS: dict[str, set[str]] = {
-    "lost-phone": {"phone", "mobile", "sim", "imei", "ceir", "upi", "iphone", "android"},
+    "lost-phone": {"phone", "mobile", "sim", "imei", "ceir", "iphone", "android"},
     "laptop-crash": {"laptop", "computer", "crash", "crashed", "assignment", "deadline", "document", "file"},
     "missed-train": {"train", "irctc", "tdr", "railway", "railways", "station", "ticket"},
 }
@@ -91,6 +91,24 @@ def retrieve_relevant_chunks(
     return [chunk for _, chunk in scored[:top_k]]
 
 
+def _filter_irrelevant_curated_chunks(
+    curated: list[KnowledgeChunk],
+    *,
+    category: str | None,
+    secondary_categories: list[str] | None,
+) -> list[KnowledgeChunk]:
+    """Exclude lost-phone/CEIR handset chunks when the situation has no device-loss domain."""
+    active_domains = {c for c in [category, *(secondary_categories or [])] if c}
+    if not active_domains or "digital_device_recovery" in active_domains:
+        return curated
+    filtered: list[KnowledgeChunk] = []
+    for chunk in curated:
+        if chunk.scenario == "lost-phone" and "npci.org.in" not in chunk.source_url:
+            continue
+        filtered.append(chunk)
+    return filtered
+
+
 async def retrieve_hybrid_chunks(
     query: str,
     *,
@@ -98,23 +116,34 @@ async def retrieve_hybrid_chunks(
     chunks: list[KnowledgeChunk] | None = None,
     scenario_hint: str | None = None,
     category: str | None = None,
+    secondary_categories: list[str] | None = None,
     request_id: str | None = None,
     config: LiveSearchConfig | None = None,
     provider: LiveSearchProvider | None = None,
     min_synthesis_budget_seconds: float = 12.0,
 ) -> tuple[list[KnowledgeChunk], LiveSearchResult]:
     """Combine curated RAG retrieval with bounded, opt-in live search grounding."""
-    curated = retrieve_relevant_chunks(
+    raw_curated = retrieve_relevant_chunks(
         query,
         top_k=top_k,
         chunks=chunks,
         scenario_hint=scenario_hint,
     )
+    curated = _filter_irrelevant_curated_chunks(
+        raw_curated,
+        category=category,
+        secondary_categories=secondary_categories,
+    )
     cfg = config or LiveSearchConfig.from_env()
     if not cfg.enabled or cfg.max_requests_per_turn < 1:
         return curated, LiveSearchResult(status="disabled", requests_made=0)
 
-    if not should_trigger_live_search(curated, query, category=category):
+    if not should_trigger_live_search(
+        curated,
+        query,
+        category=category,
+        secondary_categories=secondary_categories,
+    ):
         return curated, LiveSearchResult(status="skipped_curated_sufficient", requests_made=0)
 
     remaining_budget = get_remaining_request_budget()
@@ -128,7 +157,11 @@ async def retrieve_hybrid_chunks(
     if active_provider is None:
         return curated, LiveSearchResult(status="disabled", requests_made=0)
 
-    safe_query = sanitize_search_query(query, category=category)
+    safe_query = sanitize_search_query(
+        query,
+        category=category,
+        secondary_categories=secondary_categories,
+    )
     if not safe_query:
         return curated, LiveSearchResult(status="no_results", requests_made=0)
 

@@ -31,12 +31,38 @@ async def run_rag_stream(
 
     yield {"stage": "retrieving", "message": "Retrieving relevant knowledge chunks."}
     with request_deadline_scope():
+        top_k = 5 if classification.secondary_categories else 3
         chunks, _live_status = await retrieve_hybrid_chunks(
             situation,
-            top_k=3,
+            top_k=top_k,
             category=classification.primary_category,
+            secondary_categories=classification.secondary_categories,
         )
         if not chunks:
+            if classification.safety_concern:
+                yield {
+                    "stage": "ready",
+                    "plan": {
+                        "title": "Immediate Safety Escalation",
+                        "summary": (
+                            "No verified portal-specific guidance could be retrieved right now. "
+                            "Prioritize immediate personal safety and contact local emergency services."
+                        ),
+                        "actions": [
+                            {
+                                "id": "1",
+                                "title": "Contact local emergency or official cybercrime helpline",
+                                "completed": False,
+                                "explanation": (
+                                    "Reach out to local police/emergency services or a trusted person "
+                                    "immediately if you are at risk. Preserve screenshots/evidence safely."
+                                ),
+                                "sources": [],
+                            }
+                        ],
+                    },
+                }
+                return
             yield {
                 "stage": "unavailable",
                 "message": "No verified guidance matched this situation.",
@@ -45,6 +71,12 @@ async def run_rag_stream(
 
         yield {"stage": "grounding", "message": "Connecting retrieved sources with the situation."}
         context_blocks = format_context_blocks(chunks)
+        if classification.secondary_categories:
+            all_domains = [classification.primary_category, *classification.secondary_categories]
+            context_blocks.append(
+                "Active Problem Domains (address every domain; prioritize urgent safety and financial risks first): "
+                + ", ".join(all_domains)
+            )
 
         yield {"stage": "planning", "message": "Organizing prioritized recovery actions."}
         try:
@@ -86,13 +118,26 @@ async def converse_turn(
     combined_query = f"{situation} {latest_message}".strip()
     classification = classify_situation(combined_query)
     with request_deadline_scope():
+        top_k = 5 if classification.secondary_categories else 3
         chunks, _live_status = await retrieve_hybrid_chunks(
             combined_query,
-            top_k=3,
+            top_k=top_k,
             category=classification.primary_category,
+            secondary_categories=classification.secondary_categories,
         )
 
         context_blocks = format_context_blocks(chunks)
+        if classification.safety_concern and not chunks:
+            context_blocks.append(
+                "Safety Safeguard: No verified external citations were retrieved. "
+                "Acknowledge uncertainty rather than inventing URLs, and advise contacting local emergency services or official helplines."
+            )
+        if classification.secondary_categories:
+            all_domains = [classification.primary_category, *classification.secondary_categories]
+            context_blocks.append(
+                "Active Problem Domains (address every domain; prioritize urgent safety and financial risks first): "
+                + ", ".join(all_domains)
+            )
         if history:
             recent = "\n".join(f"{m.get('role', 'user')}: {m.get('content', '')}" for m in history[-6:])
             context_blocks.append(f"Conversation History:\n{recent}")
