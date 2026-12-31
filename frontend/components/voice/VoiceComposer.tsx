@@ -115,8 +115,8 @@ export function VoiceComposer({
           recorder.setErrorMessage(messages.voice.unavailable);
         }
       } finally {
+        setTranscribing(false);
         if (!cancelled) {
-          setTranscribing(false);
           setInterimText("");
           recorder.setState("idle");
         }
