@@ -98,6 +98,7 @@ export function SparkFace({
         cx={88}
         cy={101}
         rx={4}
+        initial={{ ry: eyeRadiusY }}
         animate={{ ry: eyeRadiusY }}
         transition={{ duration: 0.12 }}
         fill="#111827"
@@ -106,6 +107,7 @@ export function SparkFace({
         cx={112}
         cy={101}
         rx={4}
+        initial={{ ry: eyeRadiusY }}
         animate={{ ry: eyeRadiusY }}
         transition={{ duration: 0.12 }}
         fill="#111827"
