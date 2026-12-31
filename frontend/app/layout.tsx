@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Instrument_Serif, Inter, Oswald } from "next/font/google";
 import { CustomCursor } from "@/components/CustomCursor";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
+import { PageTransition } from "@/components/motion/PageTransition";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import "./globals.css";
@@ -96,7 +97,7 @@ export default function RootLayout({
           <LocaleProvider>
           <CustomCursor />
           <ServiceWorkerRegister />
-          {children}
+          <PageTransition>{children}</PageTransition>
           </LocaleProvider>
         </ThemeProvider>
       </body>
