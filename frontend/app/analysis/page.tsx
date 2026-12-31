@@ -265,12 +265,8 @@ export default function AnalysisPage() {
           </p>
         )}
 
-        {/* Animated Pixel-Cross Matrix + Spark + Ambient Particles */}
+        {/* Animated Pixel-Cross Matrix + Spark3D */}
         <div className="relative my-8 flex flex-col items-center gap-4 sm:my-10">
-          <AmbientParticles
-            stage={stage}
-            className="pointer-events-none absolute -inset-6 h-40 w-72"
-          />
           <div className="relative z-10 flex items-center gap-6">
             <AnalysisPixelMatrix stage={stage} isIndeterminate={loading} />
             <Spark3D state={spark3DState} size="clamp(160px, 22vw, 300px)" />

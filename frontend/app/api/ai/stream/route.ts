@@ -28,8 +28,14 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const totalDeadlineMs = 52_000;
+  const startedAt = Date.now();
+
   let authCheck: Response;
-  const authSignal = createUpstreamSignal(req.signal, 15_000);
+  const authSignal = createUpstreamSignal(
+    req.signal,
+    Math.min(10_000, totalDeadlineMs)
+  );
   try {
     authCheck = await fetch(`${BACKEND_URL}/api/v1/users/me`, {
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -73,7 +79,8 @@ export async function POST(req: NextRequest) {
   }
 
   let upstream: Response;
-  const upstreamSignal = createUpstreamSignal(req.signal, 50_000);
+  const remainingMs = Math.max(5_000, totalDeadlineMs - (Date.now() - startedAt));
+  const upstreamSignal = createUpstreamSignal(req.signal, remainingMs);
   try {
     upstream = await fetch(`${AI_SERVICE_URL}/api/v1/ai/analyze/stream`, {
       method: "POST",

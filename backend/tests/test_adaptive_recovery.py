@@ -111,7 +111,7 @@ async def test_adaptive_prompts_include_complexity_and_no_guarantee_rules(
     assert "112 is for immediate physical danger" in plan_prompt
     assert "1930 is strictly for financial cyberfraud" in plan_prompt
     assert "112 is for immediate physical danger" in followup_prompt
-    assert "Never promise guaranteed recovery" in plan_prompt
+    assert "never promise guaranteed recovery" in plan_prompt.lower()
     assert "unsupported recovery guarantees" in followup_prompt
 
 
@@ -212,7 +212,7 @@ def test_replan_end_to_end_fences_untrusted_outcomes_and_isolates_retrieval(
     assert captured_queries == ["I lost my phone and SIM"]
     assert "pii@example.com" not in captured_queries[0]
     assert "Untrusted Action Outcome Context" in captured_prompts[0]
-    assert "do not repeat completed, failed, blocked, or skipped actions" in captured_prompts[0]
+    assert "do not repeat failed, blocked, or skipped actions" in captured_prompts[0]
     assert body["actions"][0]["sources"][0]["url"] == "https://ceir.sancharsaathi.gov.in/"
     assert body["actions"][1]["sources"] == []
 
@@ -380,7 +380,7 @@ def test_real_api_endpoints_reproduce_three_scenarios_and_block_instagram(
 
         async def post(self, url: str, headers: dict, json: dict):
             q = json["query"].lower()
-            if "threat" in q or "blackmail" in q or "cybercrime" in q or "safety" in q:
+            if "upi" not in q and ("blackmail" in q or "safety" in q):
                 return MockTavilyResponse(
                     {
                         "results": [

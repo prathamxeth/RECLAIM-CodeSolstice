@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+import hashlib
 import logging
 import threading
 import uuid
@@ -45,8 +46,32 @@ from app.services.ai_service import RecoveryAIService
 logger = logging.getLogger(__name__)
 
 _NON_RESOLVED_OUTCOMES: frozenset[str] = frozenset({"partially_resolved", "unresolved"})
-_TURN_LOCKS_GUARD = threading.Lock()
-_TURN_LOCKS: dict[tuple[uuid.UUID, str], list[Any]] = {}
+_KEY_LOCKS_GUARD = threading.Lock()
+_KEY_LOCKS: dict[tuple[Any, ...], list[Any]] = {}
+
+
+@contextmanager
+def _keyed_single_flight(*key_parts: Any) -> Iterator[None]:
+    """Serialize in-flight operations sharing the exact lock key tuple."""
+    with _KEY_LOCKS_GUARD:
+        entry = _KEY_LOCKS.get(key_parts)
+        if entry is None:
+            entry = [threading.Lock(), 0]
+            _KEY_LOCKS[key_parts] = entry
+        entry[1] += 1
+        lock: threading.Lock = entry[0]
+
+    lock.acquire()
+    try:
+        yield
+    finally:
+        lock.release()
+        with _KEY_LOCKS_GUARD:
+            cur = _KEY_LOCKS.get(key_parts)
+            if cur is not None:
+                cur[1] -= 1
+                if cur[1] <= 0:
+                    _KEY_LOCKS.pop(key_parts, None)
 
 
 @contextmanager
@@ -59,26 +84,8 @@ def _turn_single_flight(
         yield
         return
 
-    cache_key = (situation_id, idempotency_key)
-    with _TURN_LOCKS_GUARD:
-        entry = _TURN_LOCKS.get(cache_key)
-        if entry is None:
-            entry = [threading.Lock(), 0]
-            _TURN_LOCKS[cache_key] = entry
-        entry[1] += 1
-        lock: threading.Lock = entry[0]
-
-    lock.acquire()
-    try:
+    with _keyed_single_flight("turn", situation_id, idempotency_key):
         yield
-    finally:
-        lock.release()
-        with _TURN_LOCKS_GUARD:
-            cur = _TURN_LOCKS.get(cache_key)
-            if cur is not None:
-                cur[1] -= 1
-                if cur[1] <= 0:
-                    _TURN_LOCKS.pop(cache_key, None)
 
 
 def _situation_query(situation_id: uuid.UUID):
@@ -293,51 +300,59 @@ def generate_ai_plan(
 ) -> RecoveryPlanRead:
     """Invoke the AI/RAG service to generate and persist a recovery plan atomically."""
     situation = get_owned_situation(db, user, situation_id)
-    existing_ai_plan = next(
-        (p for p in situation.plans if p.summary != "Manual recovery checklist"),
-        None,
-    )
-    if existing_ai_plan is not None:
-        return get_latest_plan(db, user, situation.id)
-
-    generated = ai_service.generate_plan(
-        situation=situation,
-        context=situation.context,
-        additional_notes=additional_notes,
-    )
-
-    next_version = max((p.version for p in situation.plans), default=0) + 1
-    try:
-        plan = RecoveryPlan(
-            situation_id=situation.id,
-            version=next_version,
-            title=generated.title,
-            summary=generated.summary.strip(),
-            explanation=generated.explanation,
-            sources=list(generated.sources),
-        )
-        db.add(plan)
-        db.flush()
-
-        for idx, spec in enumerate(generated.actions):
-            db.add(
-                Action(
-                    plan_id=plan.id,
-                    title=spec.title.strip(),
-                    description=spec.description.strip(),
-                    priority=spec.priority.strip(),
-                    status="pending",
-                    position=spec.position if spec.position >= 0 else idx,
-                    sources=list(spec.sources),
-                )
-            )
-
-        db.commit()
-    except Exception:
+    user_id = user.id
+    with _keyed_single_flight("generate_plan", user_id, situation_id):
         db.rollback()
-        raise
+        fresh_user = db.get(User, user_id) or user
+        situation = get_owned_situation(db, fresh_user, situation_id)
+        existing_ai_plan = next(
+            (p for p in situation.plans if p.summary != "Manual recovery checklist"),
+            None,
+        )
+        if existing_ai_plan is not None:
+            return get_latest_plan(db, fresh_user, situation.id)
 
-    return get_latest_plan(db, user, situation.id)
+        generated = ai_service.generate_plan(
+            situation=situation,
+            context=situation.context,
+            additional_notes=additional_notes,
+        )
+
+        next_version = max((p.version for p in situation.plans), default=0) + 1
+        try:
+            plan = RecoveryPlan(
+                situation_id=situation.id,
+                version=next_version,
+                title=generated.title,
+                summary=generated.summary.strip(),
+                explanation=generated.explanation,
+                sources=list(generated.sources),
+            )
+            db.add(plan)
+            db.flush()
+
+            for idx, spec in enumerate(generated.actions):
+                db.add(
+                    Action(
+                        plan_id=plan.id,
+                        title=spec.title.strip(),
+                        description=spec.description.strip(),
+                        priority=spec.priority.strip(),
+                        status="pending",
+                        position=spec.position if spec.position >= 0 else idx,
+                        sources=list(spec.sources),
+                    )
+                )
+
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            return get_latest_plan(db, fresh_user, situation_id)
+        except Exception:
+            db.rollback()
+            raise
+
+        return get_latest_plan(db, fresh_user, situation_id)
 
 
 def replan_with_ai(
@@ -348,75 +363,80 @@ def replan_with_ai(
     ai_service: RecoveryAIService,
 ) -> RecoveryPlanRead:
     """Invoke the AI/RAG service to create a new plan version preserving completed actions."""
-    situation = get_owned_situation(db, user, situation_id)
-    current_plan = _get_latest_plan_entity(situation)
-    replan_kwargs: dict[str, Any] = {
-        "situation": situation,
-        "context": situation.context,
-        "current_plan": current_plan,
-        "reason": payload.reason,
-        "new_constraints": payload.new_constraints,
-        "additional_notes": payload.additional_notes,
-    }
-    if payload.user_feedback is not None:
-        replan_kwargs["user_feedback"] = payload.user_feedback
-    generated = ai_service.replan(**replan_kwargs)
-
-    next_version = max((p.version for p in situation.plans), default=0) + 1
-    try:
-        situation.status = "active"
-        situation.resolved_at = None
-        new_plan = RecoveryPlan(
-            situation_id=situation.id,
-            version=next_version,
-            title=generated.title,
-            summary=generated.summary.strip(),
-            explanation=generated.explanation,
-            sources=list(generated.sources),
-        )
-        db.add(new_plan)
-        db.flush()
-
-        position_cursor = 0
-        if current_plan is not None:
-            for completed in current_plan.actions:
-                if completed.status == "completed":
-                    db.add(
-                        Action(
-                            plan_id=new_plan.id,
-                            title=completed.title,
-                            description=completed.description,
-                            priority=completed.priority,
-                            status="completed",
-                            position=position_cursor,
-                            was_helpful=completed.was_helpful,
-                            outcome_note=completed.outcome_note,
-                            completed_at=completed.completed_at or utcnow(),
-                            sources=list(completed.sources),
-                        )
-                    )
-                    position_cursor += 1
-
-        for spec in generated.actions:
-            db.add(
-                Action(
-                    plan_id=new_plan.id,
-                    title=spec.title.strip(),
-                    description=spec.description.strip(),
-                    priority=spec.priority.strip(),
-                    status="pending",
-                    position=position_cursor,
-                    sources=list(spec.sources),
-                )
-            )
-            position_cursor += 1
-
-        db.commit()
-    except Exception:
+    user_id = user.id
+    get_owned_situation(db, user, situation_id)
+    with _keyed_single_flight("replan", user_id, situation_id):
         db.rollback()
-        raise
+        fresh_user = db.get(User, user_id) or user
+        situation = get_owned_situation(db, fresh_user, situation_id)
+        current_plan = _get_latest_plan_entity(situation)
+        replan_kwargs: dict[str, Any] = {
+            "situation": situation,
+            "context": situation.context,
+            "current_plan": current_plan,
+            "reason": payload.reason,
+            "new_constraints": payload.new_constraints,
+            "additional_notes": payload.additional_notes,
+        }
+        if payload.user_feedback is not None:
+            replan_kwargs["user_feedback"] = payload.user_feedback
+        generated = ai_service.replan(**replan_kwargs)
 
-    return get_latest_plan(db, user, situation.id)
+        next_version = max((p.version for p in situation.plans), default=0) + 1
+        try:
+            situation.status = "active"
+            situation.resolved_at = None
+            new_plan = RecoveryPlan(
+                situation_id=situation.id,
+                version=next_version,
+                title=generated.title,
+                summary=generated.summary.strip(),
+                explanation=generated.explanation,
+                sources=list(generated.sources),
+            )
+            db.add(new_plan)
+            db.flush()
+
+            position_cursor = 0
+            if current_plan is not None:
+                for completed in current_plan.actions:
+                    if completed.status == "completed":
+                        db.add(
+                            Action(
+                                plan_id=new_plan.id,
+                                title=completed.title,
+                                description=completed.description,
+                                priority=completed.priority,
+                                status="completed",
+                                position=position_cursor,
+                                was_helpful=completed.was_helpful,
+                                outcome_note=completed.outcome_note,
+                                completed_at=completed.completed_at or utcnow(),
+                                sources=list(completed.sources),
+                            )
+                        )
+                        position_cursor += 1
+
+            for spec in generated.actions:
+                db.add(
+                    Action(
+                        plan_id=new_plan.id,
+                        title=spec.title.strip(),
+                        description=spec.description.strip(),
+                        priority=spec.priority.strip(),
+                        status="pending",
+                        position=position_cursor,
+                        sources=list(spec.sources),
+                    )
+                )
+                position_cursor += 1
+
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+
+        return get_latest_plan(db, fresh_user, situation.id)
 
 
 def ask_follow_up(
@@ -441,15 +461,20 @@ def ask_follow_up(
     )
 
 
+def _persist_payload_fingerprint(payload: PersistPlanRequest) -> str:
+    raw = f"{payload.situation_id or 'new'}::{payload.description.strip()}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
 def _find_idempotent_situation(
     db: Session,
-    user: User,
+    user_id: uuid.UUID,
     idempotency_key: str,
 ) -> Situation | None:
     stmt = (
         select(Situation)
         .join(SituationContext, SituationContext.situation_id == Situation.id)
-        .where(Situation.user_id == user.id)
+        .where(Situation.user_id == user_id)
         .options(
             selectinload(Situation.context),
             selectinload(Situation.plans)
@@ -467,6 +492,33 @@ def _find_idempotent_situation(
     return None
 
 
+def _assert_matching_persist_fingerprint(
+    existing: Situation,
+    clean_key: str,
+    fingerprint: str,
+) -> None:
+    answers = existing.context.clarification_answers if existing.context else {}
+    if answers.get("_idempotency_key") == clean_key:
+        stored_fp = answers.get("_idempotency_fingerprint")
+        if stored_fp is not None and stored_fp != fingerprint:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "idempotency_key_conflict",
+                    "message": "Idempotency key was already used with different situation content.",
+                },
+            )
+    plan_fps = answers.get("_plan_idempotency_fingerprints", {})
+    if clean_key in plan_fps and plan_fps[clean_key] != fingerprint:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "idempotency_key_conflict",
+                "message": "Idempotency key was already used with different plan content.",
+            },
+        )
+
+
 def _aggregate_action_source_dicts(action_inputs: list[Any]) -> list[dict[str, Any]]:
     aggregated: list[dict[str, Any]] = []
     seen: set[tuple[str | None, str | None, str]] = set()
@@ -480,16 +532,25 @@ def _aggregate_action_source_dicts(action_inputs: list[Any]) -> list[dict[str, A
     return aggregated
 
 
-def persist_streamed_plan(
+def _persist_streamed_plan_locked(
     db: Session,
     user: User,
     payload: PersistPlanRequest,
+    clean_key: str | None,
+    fingerprint: str,
 ) -> SituationDetail:
-    """Persist situation, context, plan, and all actions in one atomic DB transaction."""
-    clean_key = payload.idempotency_key.strip() if payload.idempotency_key else None
-    if clean_key and payload.situation_id is None:
-        existing = _find_idempotent_situation(db, user, clean_key)
+    if clean_key:
+        existing = _find_idempotent_situation(db, user.id, clean_key)
         if existing is not None:
+            if payload.situation_id is not None and existing.id != payload.situation_id:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail={
+                        "code": "idempotency_key_conflict",
+                        "message": "Idempotency key was already used for a different situation.",
+                    },
+                )
+            _assert_matching_persist_fingerprint(existing, clean_key, fingerprint)
             return serialize_situation_detail(existing)
 
     plan_title = (payload.plan_title or payload.title or "").strip() or None
@@ -512,6 +573,7 @@ def persist_streamed_plan(
                 ctx_answers.get("_idempotency_key") == clean_key
                 or clean_key in ctx_answers.get("_plan_idempotency_keys", [])
             ):
+                _assert_matching_persist_fingerprint(situation, clean_key, fingerprint)
                 return serialize_situation_detail(situation)
 
     try:
@@ -530,6 +592,7 @@ def persist_streamed_plan(
             ctx_answers = dict(payload.context.clarification_answers) if payload.context else {}
             if clean_key:
                 ctx_answers["_idempotency_key"] = clean_key
+                ctx_answers["_idempotency_fingerprint"] = fingerprint
 
             db.add(
                 SituationContext(
@@ -549,6 +612,7 @@ def persist_streamed_plan(
                     )
                     if clean_key:
                         ctx_answers["_plan_idempotency_keys"] = [clean_key]
+                        ctx_answers["_plan_idempotency_fingerprints"] = {clean_key: fingerprint}
                     db.add(
                         SituationContext(
                             situation_id=situation.id,
@@ -572,6 +636,9 @@ def persist_streamed_plan(
                         if clean_key not in keys:
                             keys.append(clean_key)
                         merged_answers["_plan_idempotency_keys"] = keys
+                        fps = dict(merged_answers.get("_plan_idempotency_fingerprints", {}))
+                        fps[clean_key] = fingerprint
+                        merged_answers["_plan_idempotency_fingerprints"] = fps
                     situation.context.clarification_answers = merged_answers
 
             next_version = max((p.version for p in situation.plans), default=0) + 1
@@ -608,6 +675,24 @@ def persist_streamed_plan(
 
     logger.info("Atomically persisted plan v%s for situation id=%s", next_version, situation.id)
     return serialize_situation_detail(get_owned_situation(db, user, situation.id))
+
+
+def persist_streamed_plan(
+    db: Session,
+    user: User,
+    payload: PersistPlanRequest,
+) -> SituationDetail:
+    """Persist situation, context, plan, and all actions in one atomic DB transaction."""
+    clean_key = payload.idempotency_key.strip() if payload.idempotency_key else None
+    fingerprint = _persist_payload_fingerprint(payload)
+    if clean_key is None:
+        return _persist_streamed_plan_locked(db, user, payload, None, fingerprint)
+
+    user_id = user.id
+    with _keyed_single_flight("persist_plan", user_id, clean_key):
+        db.rollback()
+        fresh_user = db.get(User, user_id) or user
+        return _persist_streamed_plan_locked(db, fresh_user, payload, clean_key, fingerprint)
 
 
 def create_manual_action(

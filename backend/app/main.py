@@ -5,6 +5,7 @@ import uuid
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import InterfaceError, OperationalError
 
 from app.api.actions import router as actions_router
 from app.api.ai_rag import router as ai_rag_router
@@ -153,6 +154,36 @@ async def voice_provider_timeout_handler(
             "detail": {
                 "code": "voice_provider_timeout",
                 "message": str(exc),
+            }
+        },
+    )
+
+
+@app.exception_handler(OperationalError)
+@app.exception_handler(InterfaceError)
+async def database_unavailable_handler(
+    request: Request,
+    exc: Exception,
+) -> JSONResponse:
+    """Return a structured 503 response on database connectivity failures."""
+    request_id = getattr(request.state, "request_id", None) or _resolve_request_id(
+        request.headers.get("X-Request-ID")
+    )
+    logger.error(
+        "Database unavailable request_id=%s type=%s method=%s path=%s",
+        request_id,
+        type(exc).__name__,
+        request.method,
+        request.url.path,
+    )
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        headers={"X-Request-ID": request_id},
+        content={
+            "detail": {
+                "code": "database_unavailable",
+                "message": "Database service is temporarily unavailable.",
+                "request_id": request_id,
             }
         },
     )

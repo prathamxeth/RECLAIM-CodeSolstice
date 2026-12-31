@@ -91,6 +91,31 @@ async def analyze_stream(payload: AnalyzeRequest) -> StreamingResponse:
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 
+def _format_personalisation_context(
+    context: dict[str, Any] | None,
+    additional_notes: str | None = None,
+) -> str | None:
+    lines: list[str] = []
+    if isinstance(context, dict):
+        resources = context.get("available_resources")
+        if isinstance(resources, list) and resources:
+            lines.append("Available resources: " + ", ".join(str(r).strip()[:120] for r in resources if str(r).strip()))
+        constraints = context.get("constraints")
+        if isinstance(constraints, list) and constraints:
+            lines.append("User constraints: " + ", ".join(str(c).strip()[:120] for c in constraints if str(c).strip()))
+        deadline = context.get("deadline")
+        if deadline:
+            lines.append(f"Deadline: {str(deadline).strip()[:80]}")
+        answers = context.get("clarification_answers")
+        if isinstance(answers, dict) and answers:
+            pairs = [f"{str(k)[:60]}={str(v)[:120]}" for k, v in answers.items() if v is not None]
+            if pairs:
+                lines.append("Clarification answers: " + "; ".join(pairs))
+    if additional_notes and additional_notes.strip():
+        lines.append(f"Additional user notes: {additional_notes.strip()[:500]}")
+    return "\n".join(lines)[:2000] if lines else None
+
+
 @router.post("/plan")
 async def plan_adapter(
     payload: PlanAdapterRequest,
@@ -98,10 +123,13 @@ async def plan_adapter(
     authorization: str | None = Header(default=None),
 ) -> dict:
     _verify_service_key(x_api_key, authorization)
-    query = payload.situation
-    if payload.additional_notes:
-        query = f"{query}\nNotes: {payload.additional_notes}"
-    return await analyze_once(AnalyzeRequest(situation=query))
+    personalisation = _format_personalisation_context(payload.context, payload.additional_notes)
+    return await analyze_once(
+        AnalyzeRequest(
+            situation=payload.situation[:2000],
+            replan_context=personalisation,
+        )
+    )
 
 
 def _format_blocked_items(items: list[str | dict[str, Any]]) -> list[str]:
@@ -182,9 +210,10 @@ async def follow_up_adapter(
     scenario_hint = infer_scenario(payload.situation)
     classification = classify_situation(combined_query)
     with request_deadline_scope():
+        top_k = 5 if classification.secondary_categories else 3
         chunks, _live_status = await retrieve_hybrid_chunks(
             combined_query,
-            top_k=3,
+            top_k=top_k,
             scenario_hint=scenario_hint,
             category=classification.primary_category,
             secondary_categories=classification.secondary_categories,
@@ -193,6 +222,9 @@ async def follow_up_adapter(
             raise HTTPException(status_code=503, detail="ai_service_unavailable")
 
         context_blocks = format_context_blocks(chunks)
+        personalisation = _format_personalisation_context(payload.context)
+        if personalisation:
+            context_blocks.append(f"Personalisation Context:\n{personalisation}")
         try:
             raw = await generate_follow_up_answer(
                 payload.situation, payload.question, context_blocks

@@ -46,17 +46,18 @@ async def run_rag_stream(
                         "title": "Immediate Safety Escalation",
                         "summary": (
                             "No verified portal-specific guidance could be retrieved right now. "
-                            "Prioritize immediate personal safety and contact local emergency services."
+                            "Prioritize immediate personal safety: RECLAIM is not a replacement for "
+                            "emergency services or healthcare professionals."
                         ),
                         "actions": [
                             {
                                 "id": "1",
-                                "title": "Contact emergency services (112) or official cybercrime reporting",
+                                "title": "Contact emergency services (112) or healthcare help immediately",
                                 "completed": False,
                                 "explanation": (
-                                    "Call 112 immediately if you face physical danger or an urgent safety emergency, "
-                                    "or reach out to a trusted person. Use 1930 / cybercrime.gov.in only for financial "
-                                    "cyberfraud or cybercrime reporting, and preserve screenshots safely."
+                                    "Call 112 immediately if you face physical danger, a medical emergency, "
+                                    "or urgent safety risk, and reach out to a trusted person nearby. "
+                                    "Use 1930 / cybercrime.gov.in strictly for financial cyberfraud reporting."
                                 ),
                                 "sources": [],
                             }
@@ -72,6 +73,12 @@ async def run_rag_stream(
 
         yield {"stage": "grounding", "message": "Connecting retrieved sources with the situation."}
         context_blocks = format_context_blocks(chunks)
+        if classification.safety_concern:
+            context_blocks.append(
+                "Safety Safeguard: Urgent safety or health concern detected. "
+                "Place immediate emergency escalation (112 for physical/medical danger) first, "
+                "do not delay safety guidance for clarification, and do not imply medical diagnosis."
+            )
         if classification.secondary_categories:
             all_domains = [classification.primary_category, *classification.secondary_categories]
             context_blocks.append(
@@ -132,8 +139,11 @@ async def converse_turn(
             context_blocks.append(
                 "Safety Safeguard: No verified external citations were retrieved. "
                 "Acknowledge uncertainty rather than inventing URLs. Advise calling 112 for immediate "
-                "physical danger, and keep 1930 strictly scoped to financial cyberfraud reporting."
+                "physical or medical danger (AI is not a replacement for emergency/medical care), "
+                "and keep 1930 strictly scoped to financial cyberfraud reporting."
             )
+        if language and language.lower().startswith("hi"):
+            context_blocks.append("Response Language Preference: Respond clearly in Hindi (Devanagari).")
         if classification.secondary_categories:
             all_domains = [classification.primary_category, *classification.secondary_categories]
             context_blocks.append(
@@ -177,16 +187,17 @@ async def converse_turn(
         kw in lower_msg for kw in ("resolved", "fixed", "sorted", "all done")
     )
     clarification_question: str | None = None
-    if classification.primary_category == "scholarships_exams_applications" and "payment" in lower_msg:
-        clarification_question = (
-            "Which portal or payment method failed, and do you have a transaction reference?"
-        )
-    elif classification.primary_category == "financial_banking" and not any(
-        kw in lower_msg for kw in ("reference", "utr", "crn", "ticket")
-    ):
-        clarification_question = (
-            "Have you received a bank complaint/reference number or frozen the affected account/UPI yet?"
-        )
+    if not classification.safety_concern:
+        if classification.primary_category == "scholarships_exams_applications" and "payment" in lower_msg:
+            clarification_question = (
+                "Which portal or payment method failed, and do you have a transaction reference?"
+            )
+        elif classification.primary_category == "financial_banking" and not any(
+            kw in lower_msg for kw in ("reference", "utr", "crn", "ticket")
+        ):
+            clarification_question = (
+                "Have you received a bank complaint/reference number or frozen the affected account/UPI yet?"
+            )
 
     suggested_next_action: str | None = None
     if needs_replan:
