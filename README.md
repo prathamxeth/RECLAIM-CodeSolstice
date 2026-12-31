@@ -34,7 +34,7 @@ RECLAIM is a bilingual (English and Hindi) recovery companion that turns a chaot
 | :---: | :---: | :---: |
 | ![Adaptive Recovery Desktop](docs/assets/recovery-replanned-desktop.png) | ![Explicit Resolution Confirmation](docs/assets/recovery-resolve-confirm-desktop.png) | ![Mobile Recovery View](docs/assets/recovery-mobile.png) |
 
-*(Additional captures for Welcome, Intake, and Analysis can be added to `docs/assets/` after live staging capture.)*
+*Screenshots show the recovery interface during browser acceptance with mocked API responses. Live-provider evaluation is documented separately in [Evaluation Results](docs/EVALUATION.md).*
 
 ---
 
@@ -66,7 +66,9 @@ RECLAIM is a bilingual (English and Hindi) recovery companion that turns a chaot
 RECLAIM uses a four-tier architecture:
 
 ```
-User -> Next.js PWA -> Next.js BFF (/api/proxy, /api/ai/stream, /api/auth/*) -> FastAPI Backend -> Isolated AI/RAG Service
+User -> Next.js PWA -> Next.js BFF
+  /api/proxy, /api/auth/* -> FastAPI Backend -> Isolated AI/RAG Service (as needed)
+  /api/ai/stream -> Isolated AI/RAG Service (FastAPI for authentication and persistence)
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for full-stack, RAG pipeline, and adaptive recovery Mermaid diagrams.
@@ -86,6 +88,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for full-stack, RAG pipeline, a
 - **Not an Emergency Service:** RECLAIM distinguishes `112` emergency response from `1930` financial cyberfraud and advises contacting official emergency services for immediate physical danger.
 - **Authentication & Isolation:** HTTP-only cookie sessions via Next.js BFF; untrusted user/external data fencing in AI replanning.
 - **Graceful Degradation:** Curated knowledge fallback if live search is unavailable; existing recovery plans are preserved if replanning fails.
+- **Hosted Demo Availability:** The Render free-tier backend and isolated AI service can experience cold starts. A reachable frontend does not guarantee that both upstream services are ready; if a request fails while they wake, wait briefly and retry.
 
 ---
 
@@ -99,8 +102,9 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for full-stack, RAG pipeline, a
    ```bash
    make db-up
    ```
-3. **Run backend migrations & server:**
+3. **Configure local services and run migrations:** Follow [CONTRIBUTING.md](CONTRIBUTING.md) for dependencies. Set `BACKEND_API_URL=http://127.0.0.1:8000` in `frontend/.env.local` and configure `AI_SERVICE_URL` for your separately running AI service, with its matching `AI_SERVICE_API_KEY` if required. Verify the backend database URL points to your local database before migrating.
    ```bash
+   (cd backend && .venv/bin/alembic upgrade head)
    make dev-backend
    ```
 4. **Run frontend development server:**
