@@ -2,7 +2,7 @@
 
 import React from "react";
 import { useLocale } from "@/components/LocaleProvider";
-import { SparkAvatar } from "@/components/spark/SparkAvatar";
+import { SparkMini } from "@/components/spark/SparkMini";
 import type { SparkMood } from "@/lib/sparkMotion";
 
 export const PICKER_MOODS: { id: SparkMood; label: string; hiLabel: string }[] = [
@@ -46,7 +46,7 @@ export function SparkMoodPicker({
               }`}
             >
               <span className="shrink-0">
-                <SparkAvatar mood={item.id} size={28} intensity="gentle" />
+                <SparkMini mood={item.id} size={28} />
               </span>
               <span className="min-w-0 break-words leading-snug">
                 {locale === "hi" ? item.hiLabel : item.label}
