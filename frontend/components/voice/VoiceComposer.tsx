@@ -56,13 +56,11 @@ export function VoiceComposer({
     recognition.interimResults = true;
     recognition.lang = locale === "hi" ? "hi-IN" : "en-US";
     recognition.onresult = (event) => {
-      let interim = "";
+      let transcript = "";
       for (let i = 0; i < event.results.length; i += 1) {
-        if (!event.results[i].isFinal) {
-          interim += event.results[i][0]?.transcript ?? "";
-        }
+        transcript += event.results[i][0]?.transcript ?? "";
       }
-      setInterimText(interim.trim());
+      setInterimText(transcript.trim());
     };
     recognition.onerror = () => {};
     try {
