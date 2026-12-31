@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useLocale } from "@/components/LocaleProvider";
+import { TechText } from "@/components/motion/TechText";
 import { MOTION_DURATIONS, RECLAIM_EASE } from "@/lib/motion";
 
 export type RagStage =
@@ -42,7 +43,7 @@ export function StatusTransition({ stage, className = "" }: StatusTransitionProp
           transition={{ duration: MOTION_DURATIONS.textTransition, ease: RECLAIM_EASE }}
           className="inline-block"
         >
-          {label}
+          <TechText text={label} />
         </motion.span>
       </AnimatePresence>
     </div>
