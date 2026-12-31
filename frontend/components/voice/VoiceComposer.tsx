@@ -7,7 +7,6 @@ import { transcribeAudio, VoiceServiceUnavailableError } from "@/lib/voiceApi";
 import { VoiceButton } from "./VoiceButton";
 import { LiveWaveform } from "./LiveWaveform";
 import { VoiceTimer } from "./VoiceTimer";
-import { TranscriptReview } from "./TranscriptReview";
 
 interface VoiceComposerProps {
   value: string;
@@ -77,45 +76,50 @@ export function VoiceComposer({
       } catch {
         // ignore
       }
-      setInterimText("");
     };
   }, [recorder.state, locale]);
 
-  const handleStopAndTranscribe = async () => {
-    recorder.stopRecording();
-  };
-
-  const handleTranscribeBlob = async () => {
-    if (!recorder.audioBlob) return;
-    setTranscribing(true);
-    recorder.setState("transcribing");
-    try {
-      const res = await transcribeAudio(recorder.audioBlob, speechLanguage);
-      onChange(res.transcript);
-      recorder.setState("reviewing");
-    } catch (err) {
-      if (err instanceof VoiceServiceUnavailableError) {
-        recorder.setState("unavailable");
-        recorder.setErrorMessage(messages.voice.unavailable);
-      } else {
-        recorder.setState("error");
-        recorder.setErrorMessage(messages.voice.unavailable);
+  // Automatically transcribe recorded audio and return to standard editable composer
+  useEffect(() => {
+    if (recorder.state !== "recorded" || !recorder.audioBlob) return;
+    let cancelled = false;
+    (async () => {
+      setTranscribing(true);
+      recorder.setState("transcribing");
+      try {
+        const res = await transcribeAudio(recorder.audioBlob!, speechLanguage);
+        if (!cancelled && res.transcript.trim()) {
+          const next = value.trim()
+            ? `${value.trim()} ${res.transcript.trim()}`
+            : res.transcript.trim();
+          onChange(next);
+        }
+      } catch (err) {
+        if (!cancelled && interimText.trim()) {
+          const next = value.trim()
+            ? `${value.trim()} ${interimText.trim()}`
+            : interimText.trim();
+          onChange(next);
+        } else if (!cancelled && err instanceof VoiceServiceUnavailableError) {
+          recorder.setErrorMessage(messages.voice.unavailable);
+        }
+      } finally {
+        if (!cancelled) {
+          setTranscribing(false);
+          setInterimText("");
+          recorder.setState("idle");
+        }
       }
-    } finally {
-      setTranscribing(false);
-    }
-  };
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [recorder.state, recorder.audioBlob]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="space-y-3 rounded-xl border border-[var(--border)] p-4">
       {recorder.state === "listening" ? (
         <div className="flex items-center gap-3">
-          <VoiceButton
-            isListening
-            onStart={recorder.startRecording}
-            onStop={handleStopAndTranscribe}
-            label={messages.voice.stopRecording}
-          />
           <LiveWaveform
             analyserNode={recorder.analyserNode}
             isListening
@@ -124,44 +128,13 @@ export function VoiceComposer({
           <VoiceTimer seconds={recorder.elapsedSeconds} maxSeconds={recorder.maxSeconds} />
           <button
             type="button"
-            onClick={recorder.cancelRecording}
-            className="min-h-[44px] px-2 text-xs text-[var(--text-secondary)]"
+            onClick={recorder.stopRecording}
+            aria-label={locale === "hi" ? "रिकॉर्डिंग रोकें" : "Stop recording"}
+            className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--primary)] transition-colors hover:border-[var(--primary)]"
           >
-            {messages.common.cancel}
+            <span className="h-3.5 w-3.5 rounded-[2px] bg-current" aria-hidden="true" />
           </button>
         </div>
-      ) : recorder.state === "recorded" ? (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs text-[var(--text-secondary)]">
-            Recording ready ({recorder.elapsedSeconds}s)
-          </span>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={recorder.startRecording}
-              className="min-h-[44px] rounded-md border border-[var(--border)] px-3 py-1.5 text-xs"
-            >
-              {messages.voice.recordAgain}
-            </button>
-            <button
-              type="button"
-              disabled={transcribing}
-              onClick={handleTranscribeBlob}
-              className="min-h-[44px] rounded-md bg-[var(--accent-cobalt)] px-4 py-1.5 text-xs font-medium text-white"
-            >
-              {messages.voice.reviewTranscript}
-            </button>
-          </div>
-        </div>
-      ) : recorder.state === "reviewing" ? (
-        <TranscriptReview
-          transcript={value}
-          onChange={onChange}
-          onRecordAgain={recorder.startRecording}
-          onSubmit={() => onSubmit(value)}
-          submitLabel={messages.common.submit}
-          recordAgainLabel={messages.voice.recordAgain}
-        />
       ) : (
         <div className="flex items-end gap-2">
           <textarea
@@ -175,18 +148,18 @@ export function VoiceComposer({
           />
           <VoiceButton
             isListening={false}
-            disabled={disabled}
+            disabled={disabled || transcribing}
             onStart={recorder.startRecording}
             onStop={recorder.stopRecording}
             label={messages.voice.startRecording}
           />
           <button
             type="button"
-            disabled={disabled || !value.trim()}
+            disabled={disabled || transcribing || !value.trim()}
             onClick={() => onSubmit(value)}
             className="min-h-[44px] shrink-0 rounded-full bg-[var(--primary)] px-5 py-2 text-xs font-medium text-white shadow-sm transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-45"
           >
-            {messages.common.submit} →
+            {transcribing ? messages.voice.transcribing : `${messages.common.submit} →`}
           </button>
         </div>
       )}
