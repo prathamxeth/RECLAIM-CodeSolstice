@@ -413,7 +413,7 @@ function SparkScene({
 
           {state === "listening" && (
             <group>
-              <mesh position={[0, 0.12, 0]} rotation={[0, 0, 0]} material={goldGlassMat}>
+              <mesh position={[0, 0.12, 0]} material={goldGlassMat}>
                 <torusGeometry args={[0.92, 0.045, 16, 48, Math.PI]} />
               </mesh>
               <mesh position={[-0.92, 0.08, 0.1]} rotation={[0, Math.PI / 2, 0]}>
@@ -424,48 +424,71 @@ function SparkScene({
                 <cylinderGeometry args={[0.22, 0.22, 0.14, 24]} />
                 <meshStandardMaterial color="#2954D1" roughness={0.25} />
               </mesh>
+              <mesh position={[-1.18, 0.08, 0.1]} rotation={[0, Math.PI / 2, 0]}>
+                <torusGeometry args={[0.3, 0.015, 10, 32, Math.PI]} />
+                <meshBasicMaterial color="#93C5FD" transparent opacity={0.55} />
+              </mesh>
+              <mesh position={[1.18, 0.08, 0.1]} rotation={[0, -Math.PI / 2, 0]}>
+                <torusGeometry args={[0.3, 0.015, 10, 32, Math.PI]} />
+                <meshBasicMaterial color="#93C5FD" transparent opacity={0.55} />
+              </mesh>
             </group>
           )}
 
           {state === "understanding" && (
             <group ref={orbitRef}>
-              <mesh rotation={[0.6, 0.3, 0.2]} material={frostedTileMat}>
-                <torusGeometry args={[1.22, 0.045, 16, 72]} />
+              <mesh rotation={[0.6, 0.3, 0.2]}>
+                <torusGeometry args={[1.22, 0.018, 12, 72]} />
+                <meshBasicMaterial color="#DCE8FF" transparent opacity={0.45} />
               </mesh>
-              <mesh rotation={[-0.5, 0.4, -0.3]} material={frostedTileMat}>
-                <torusGeometry args={[1.08, 0.035, 16, 72]} />
+              <mesh rotation={[-0.5, 0.4, -0.3]}>
+                <torusGeometry args={[1.08, 0.014, 12, 72]} />
+                <meshBasicMaterial color="#A5B4FC" transparent opacity={0.38} />
               </mesh>
             </group>
           )}
 
           {state === "retrieval" && (
             <group>
-              <mesh position={[-0.42, -0.18, 0.72]} rotation={[0, 0, 0.3]} material={goldGlassMat}>
-                <torusGeometry args={[0.22, 0.03, 16, 36]} />
-              </mesh>
-              <mesh position={[-0.9, 0.75, 0.1]} material={frostedTileMat}>
-                <boxGeometry args={[0.48, 0.34, 0.05]} />
-              </mesh>
-              <mesh position={[0, 1.05, 0.1]} material={frostedTileMat}>
-                <boxGeometry args={[0.48, 0.34, 0.05]} />
-              </mesh>
-              <mesh position={[0.9, 0.75, 0.1]} material={frostedTileMat}>
-                <boxGeometry args={[0.48, 0.34, 0.05]} />
-              </mesh>
+              <group position={[-0.42, -0.18, 0.72]} rotation={[0, 0, 0.35]}>
+                <mesh material={goldGlassMat}>
+                  <torusGeometry args={[0.21, 0.028, 16, 36]} />
+                </mesh>
+                <mesh position={[0, -0.32, 0]} material={goldGlassMat}>
+                  <cylinderGeometry args={[0.024, 0.02, 0.26, 12]} />
+                </mesh>
+              </group>
+              {[-0.9, 0, 0.9].map((x, idx) => (
+                <group key={x} position={[x, idx === 1 ? 1.05 : 0.75, 0.1]}>
+                  <mesh material={frostedTileMat}>
+                    <boxGeometry args={[0.48, 0.34, 0.05]} />
+                  </mesh>
+                  <mesh position={[0, 0.04, 0.032]}>
+                    <boxGeometry args={[0.26, 0.04, 0.01]} />
+                    <meshBasicMaterial color="#2954D1" transparent opacity={0.65} />
+                  </mesh>
+                  <mesh position={[-0.04, -0.05, 0.032]}>
+                    <boxGeometry args={[0.18, 0.04, 0.01]} />
+                    <meshBasicMaterial color="#86A3FA" transparent opacity={0.65} />
+                  </mesh>
+                </group>
+              ))}
             </group>
           )}
 
           {state === "planning" && (
             <group ref={orbitRef}>
-              <mesh position={[-0.85, 0.85, 0.2]} material={frostedTileMat}>
-                <boxGeometry args={[0.44, 0.36, 0.05]} />
-              </mesh>
-              <mesh position={[0, 1.05, 0.2]} material={frostedTileMat}>
-                <boxGeometry args={[0.44, 0.36, 0.05]} />
-              </mesh>
-              <mesh position={[0.85, 0.85, 0.2]} material={frostedTileMat}>
-                <boxGeometry args={[0.44, 0.36, 0.05]} />
-              </mesh>
+              {[-0.85, 0, 0.85].map((x, idx) => (
+                <group key={x} position={[x, idx === 1 ? 1.05 : 0.85, 0.2]}>
+                  <mesh material={frostedTileMat}>
+                    <boxGeometry args={[0.44, 0.36, 0.05]} />
+                  </mesh>
+                  <mesh position={[0, 0.08, 0.032]}>
+                    <boxGeometry args={[0.28, 0.05, 0.01]} />
+                    <meshBasicMaterial color={idx === 1 ? "#2954D1" : "#FFC94A"} />
+                  </mesh>
+                </group>
+              ))}
             </group>
           )}
 
@@ -474,8 +497,12 @@ function SparkScene({
               <mesh material={frostedTileMat}>
                 <boxGeometry args={[0.58, 0.58, 0.08]} />
               </mesh>
-              <mesh position={[0, 0, 0.05]} rotation={[0, 0, -0.45]}>
-                <boxGeometry args={[0.26, 0.06, 0.03]} />
+              <mesh position={[-0.06, -0.03, 0.05]} rotation={[0, 0, -0.75]}>
+                <boxGeometry args={[0.14, 0.055, 0.03]} />
+                <meshStandardMaterial color="#2954D1" />
+              </mesh>
+              <mesh position={[0.06, 0.01, 0.05]} rotation={[0, 0, 0.78]}>
+                <boxGeometry args={[0.26, 0.055, 0.03]} />
                 <meshStandardMaterial color="#2954D1" />
               </mesh>
             </group>
@@ -493,6 +520,12 @@ function SparkScene({
                 material={goldGlassMat}
                 position={[-0.85, 0.78, 0.2]}
               />
+              <mesh position={[0.2, 1.15, 0.25]} material={goldGlassMat}>
+                <sphereGeometry args={[0.04, 12, 12]} />
+              </mesh>
+              <mesh position={[-0.4, 1.05, 0.25]} material={goldGlassMat}>
+                <sphereGeometry args={[0.03, 12, 12]} />
+              </mesh>
             </group>
           )}
         </group>
