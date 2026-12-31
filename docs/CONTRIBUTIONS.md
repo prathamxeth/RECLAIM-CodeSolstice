@@ -68,3 +68,17 @@
 - **Phase 11G.5B Conversational Persistence Safety Audit (`feature/conversational-backend`, 2026-12-30):**
   - Audited concurrency, `idempotency_key` mismatch handling, `partially_resolved`/`unresolved` outcomes, identical-timestamp deterministic ordering, `503` recovery, optional feedback/skip behavior, and replan preservation in `backend/tests/test_conversation_safety_audit.py`.
   - Fixed three verified safety defects in `backend/app/services/situation_service.py`: added `_turn_single_flight` serialization so concurrent identical requests invoke AI only once (`1` provider call, `1` user + `1` assistant row), added `_assert_matching_turn_content` (`409 idempotency_key_conflict` when an `idempotency_key` is reused with different `content`), and guarded `resolve_situation`/`update_situation` so `"partially_resolved"` and `"unresolved"` outcomes preserve `status="active"` and `resolved_at=None`; verified `89/89` Pytest passing.
+### Ayush Tripathi — [@ayushnlp](https://github.com/ayushnlp)
+
+**API Integration & Hybrid RAG Engineering**
+
+Key implementation checkpoints:
+
+- `446ac5c` — Multi-domain classification and relevance-gated source authority.
+- `77ac8b9` — Outcome-aware AI replanning and context isolation.
+- `bb7c434` — Multi-domain retrieval and unreliable citation filtering.
+- `2e7dd78` — Banking classification correction and endpoint-level regression verification.
+- `8bb5935` — Emergency escalation and financial cyberfraud safety distinctions.
+
+Contributed to hybrid retrieval, API reliability, citation safeguards,
+adaptive recovery planning and live staging acceptance.
