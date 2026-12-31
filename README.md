@@ -6,6 +6,16 @@
 - **Event:** NSUT CodeSolstice Round 2 Hackathon (Theme 04 — *Worst Day Ever*)
 - **Product Type:** Mobile-first Progressive Web App (PWA)
 
+## CodeSolstice Round 2 Submission
+
+- **Final Presentation:** [RECLAIM-Round-2-Final.pdf](docs/submission/RECLAIM-Round-2-Final.pdf)
+- **Live Application:** https://reclaim-staging-jet.vercel.app
+- **Technical Architecture:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- **Team Contributions:** [docs/CONTRIBUTIONS.md](docs/CONTRIBUTIONS.md)
+- **AI Usage Disclosure:** [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md)
+- **Evaluation Results:** [docs/EVALUATION.md](docs/EVALUATION.md)
+- **Limitations:** [docs/LIMITATIONS.md](docs/LIMITATIONS.md)
+
 ---
 
 ## Problem Statement
