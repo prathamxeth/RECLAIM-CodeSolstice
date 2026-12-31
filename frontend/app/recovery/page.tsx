@@ -682,6 +682,23 @@ export default function RecoveryPage() {
                 </div>
               </div>
 
+              {!allCompleted && plan.status !== "resolved" && (
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] py-3">
+                  <span className="text-xs text-[var(--text-secondary)]">
+                    {locale === "hi"
+                      ? "स्थिति सुलझ गई है? आप इसे कभी भी सुलझा हुआ चिह्नित कर सकते हैं।"
+                      : "Situation resolved another way? You can mark it resolved anytime."}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleMarkResolved}
+                    className="rounded-full bg-[var(--success)] px-4 py-1.5 text-xs font-medium text-white"
+                  >
+                    {messages.recovery.markResolved}
+                  </button>
+                </div>
+              )}
+
               {allCompleted && (
                 <div className="border-b border-[var(--border)] py-6 space-y-4">
                   <AnalysisPixelMatrix stage="ready" isIndeterminate={false} />
