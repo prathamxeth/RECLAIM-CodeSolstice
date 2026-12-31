@@ -19,3 +19,9 @@ def test_classify_unknown_fallback() -> None:
     res = classify_situation("Something unexpected happened today.")
     assert res.primary_category == "mixed_unknown"
     assert res.secondary_categories == []
+
+
+def test_financial_bank_account_not_misclassified_as_device_recovery() -> None:
+    res = classify_situation("Unauthorized UPI debit from my bank account.")
+    assert res.primary_category == "financial_banking"
+    assert res.safety_concern is False

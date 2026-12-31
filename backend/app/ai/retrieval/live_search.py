@@ -371,10 +371,10 @@ def _extract_tavily_evidences(
         return []
 
     now_iso = datetime.now(timezone.utc).isoformat()
-    evidences: list[LiveSearchEvidence] = []
+    ranked: list[tuple[int, int, float, int, LiveSearchEvidence]] = []
     seen_urls: set[str] = set()
 
-    for item in raw_results:
+    for idx, item in enumerate(raw_results):
         if not isinstance(item, dict):
             continue
         url = str(item.get("url") or "").strip()
@@ -387,20 +387,22 @@ def _extract_tavily_evidences(
         title = _sanitize_snippet(str(item.get("title") or domain), max_len=140) or domain
         content = _sanitize_snippet(str(item.get("content") or ""), max_len=240)
         snippet = content or f"Live web search result from {domain}."
+        raw_score = item.get("score")
+        rel_score = float(raw_score) if isinstance(raw_score, (int, float)) else 0.7
+        is_relevant = 1 if rel_score >= 0.35 else 0
 
-        evidences.append(
-            LiveSearchEvidence(
-                title=title,
-                url=url,
-                snippet=snippet,
-                publisher=domain,
-                retrieved_at=now_iso,
-                provenance="live_search",
-            )
+        ev = LiveSearchEvidence(
+            title=title,
+            url=url,
+            snippet=snippet,
+            publisher=domain,
+            retrieved_at=now_iso,
+            provenance="live_search",
         )
+        ranked.append((is_relevant, _authority_score(url), rel_score, -idx, ev))
 
-    evidences.sort(key=lambda ev: _authority_score(ev.url), reverse=True)
-    return evidences[:max_results]
+    ranked.sort(key=lambda row: (row[0], row[1], row[2], row[3]), reverse=True)
+    return [row[4] for row in ranked[:max_results]]
 
 
 class TavilyLiveSearchProvider:

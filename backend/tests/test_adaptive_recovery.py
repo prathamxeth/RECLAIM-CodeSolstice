@@ -78,7 +78,7 @@ async def test_outcome_aware_converse_turn_suggests_alternative_and_clarifies(
 
     monkeypatch.setattr("app.ai.rag.pipeline.generate_follow_up_answer", fake_follow_up)
     res = await converse_turn(
-        situation="Unauthorized UPI debit from my bank card.",
+        situation="Unauthorized UPI debit from my bank account.",
         latest_message="The payment app login failed and my card is blocked.",
         blocked_actions=["Use mobile banking app"],
     )
@@ -136,3 +136,25 @@ def test_replan_adapter_forwards_outcome_context(monkeypatch: pytest.MonkeyPatch
     assert "CEIR portal timed out" in captured["situation"]
     assert "No desktop access" in captured["situation"]
     assert "Block SIM" in captured["situation"]
+
+
+def test_low_relevance_official_domain_does_not_outrank_relevant_source() -> None:
+    data = {
+        "results": [
+            {
+                "title": "Irrelevant Gov Notice",
+                "url": "https://unrelated.gov.in/tender",
+                "content": "Road tender notice.",
+                "score": 0.12,
+            },
+            {
+                "title": "Relevant University Helpdesk",
+                "url": "https://helpdesk.example.org/exam-form",
+                "content": "Exam form correction steps.",
+                "score": 0.92,
+            },
+        ]
+    }
+    evidences = _extract_tavily_evidences(data, max_results=2)
+    assert evidences[0].url == "https://helpdesk.example.org/exam-form"
+    assert evidences[1].url == "https://unrelated.gov.in/tender"
