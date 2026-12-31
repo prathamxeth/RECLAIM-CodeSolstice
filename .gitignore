@@ -8,11 +8,18 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 
-# Next.js
-frontend/.next/
-frontend/out/
-frontend/build/
-next-env.d.ts
+# Expo / React Native
+frontend/.expo/
+frontend/dist/
+frontend/web-build/
+frontend/ios/
+frontend/android/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
 
 # Environment variables
 .env

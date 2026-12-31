@@ -10,6 +10,12 @@ from app.core.database import Base, get_db
 from app.main import app
 
 
+@pytest.fixture(autouse=True)
+def _disable_live_search_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep live external search disabled during offline pytest runs unless opted in."""
+    monkeypatch.setenv("LIVE_SEARCH_ENABLED", "false")
+
+
 @pytest.fixture()
 def db_session() -> Generator[Session, None, None]:
     """Create an isolated in-memory SQLite database per test."""

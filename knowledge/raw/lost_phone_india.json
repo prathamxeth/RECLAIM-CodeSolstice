@@ -1,0 +1,42 @@
+[
+  {
+    "scenario": "lost-phone",
+    "source_title": "Sanchar Saathi — Block Lost or Stolen Mobile (CEIR)",
+    "publisher": "Department of Telecommunications, Government of India",
+    "source_url": "https://ceir.sancharsaathi.gov.in/",
+    "retrieved_at": "2026-12-29",
+    "content": "Report a lost or stolen mobile handset on the Central Equipment Identity Register (CEIR) portal after filing a police complaint/FIR and obtaining a duplicate SIM from your telecom operator. Blocking the IMEI prevents misuse across Indian telecom networks."
+  },
+  {
+    "scenario": "lost-phone",
+    "source_title": "UPI & Banking Fraud Prevention — Immediate SIM & App Lock",
+    "publisher": "National Payments Corporation of India (NPCI)",
+    "source_url": "https://www.npci.org.in/",
+    "retrieved_at": "2026-12-29",
+    "content": "Contact your telecom provider immediately to block the lost SIM card, then call your bank helpline to temporarily freeze UPI and net-banking access until your number is restored on a new SIM."
+  },
+  {
+    "scenario": "lost-phone",
+    "source_title": "Find, lock, or erase a lost Android or iOS device",
+    "publisher": "Google Support",
+    "source_url": "https://www.google.com/android/find/",
+    "retrieved_at": "2026-12-29",
+    "content": "Use Find My Device (Android) from another trusted device to lock the screen, display a recovery contact number, or remotely erase sensitive data if recovery is unlikely."
+  },
+  {
+    "scenario": "lost-phone",
+    "source_title": "How to recover your Google Account or Gmail (2FA / Lost Phone)",
+    "publisher": "Google Account Help",
+    "source_url": "https://support.google.com/accounts/answer/7682439",
+    "retrieved_at": "2026-12-29",
+    "content": "If you lost your phone and cannot access your Google account or 2-step verification, sign in from a previously trusted device or familiar Wi-Fi network, use backup codes or a recovery email, or follow Google Account Recovery."
+  },
+  {
+    "scenario": "lost-phone",
+    "source_title": "If your iPhone or iPad is lost or stolen",
+    "publisher": "Apple Support",
+    "source_url": "https://support.apple.com/en-in/104978",
+    "retrieved_at": "2026-12-29",
+    "content": "Sign in to iCloud.com/find to mark your iPhone as Lost, suspend Apple Pay cards, and display a contact number without needing your Apple two-factor device."
+  }
+]

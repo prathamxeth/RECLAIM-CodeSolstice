@@ -3,6 +3,7 @@ from datetime import timedelta, timezone
 
 from fastapi import HTTPException, status
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -58,16 +59,24 @@ def register_user(db: Session, payload: UserRegister) -> AuthTokenResponse:
             detail="An account with this email already exists.",
         )
 
+    display_name = (payload.name or "").strip() or normalized_email.split("@", 1)[0][:120]
     user = User(
-        name=payload.name.strip(),
+        name=display_name,
         email=normalized_email,
         password_hash=hash_password(payload.password),
         onboarding_completed=False,
     )
     db.add(user)
-    db.flush()
-    logger.info("Registered user account id=%s", user.id)
-    return _issue_session_tokens(db, user)
+    try:
+        db.flush()
+        logger.info("Registered user account id=%s", user.id)
+        return _issue_session_tokens(db, user)
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists.",
+        ) from exc
 
 
 def authenticate_user(db: Session, payload: UserLogin) -> AuthTokenResponse:

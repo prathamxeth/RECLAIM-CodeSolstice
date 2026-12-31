@@ -72,6 +72,14 @@ def test_situations_context_manual_actions_events_checkins_and_dashboard(
     assert replan_503.status_code == 503
     assert replan_503.json()["detail"]["code"] == "ai_service_unavailable"
 
+    followup_503 = client.post(
+        f"/api/v1/situations/{sit_1_id}/follow-up",
+        headers=headers,
+        json={"question": "What should I check first?"},
+    )
+    assert followup_503.status_code == 503
+    assert followup_503.json()["detail"]["code"] == "ai_service_unavailable"
+
     # 4. Manual actions, status transitions, action_events, and reopening
     act_1 = client.post(
         f"/api/v1/situations/{sit_1_id}/actions",
@@ -165,7 +173,9 @@ def test_ai_replan_preserves_completed_actions_when_service_connected(
     class _StubAIService:
         def generate_plan(self, situation, context, additional_notes=None):
             return AIPlanOutput(
+                title="Initial AI Plan",
                 summary="Initial AI plan",
+                explanation="Grounded in test steps",
                 actions=[
                     AIPlannedAction(title="Step A", description="Do A", priority="high", position=0),
                     AIPlannedAction(title="Step B", description="Do B", priority="medium", position=1),
@@ -174,6 +184,7 @@ def test_ai_replan_preserves_completed_actions_when_service_connected(
 
         def replan(self, situation, context, current_plan, reason, new_constraints, additional_notes=None):
             return AIPlanOutput(
+                title="Replanned AI Plan",
                 summary=f"Replanned: {reason}",
                 actions=[
                     AIPlannedAction(title="Step C", description="New step", priority="high", position=0),
@@ -250,6 +261,7 @@ def test_cross_user_isolation_and_openapi_docs(client: TestClient) -> None:
     assert client.post(f"/api/v1/situations/{sit_id}/check-ins", headers=user_b, json={"mood": "calm"}).status_code == 404
     assert client.patch(f"/api/v1/actions/{action['id']}", headers=user_b, json={"status": "completed"}).status_code == 404
     assert client.delete(f"/api/v1/actions/{action['id']}", headers=user_b).status_code == 404
+    assert client.post(f"/api/v1/situations/{sit_id}/follow-up", headers=user_b, json={"question": "Probe"}).status_code == 404
 
     assert client.get("/docs").status_code == 200
     openapi = client.get("/openapi.json")
@@ -266,12 +278,30 @@ def test_cross_user_isolation_and_openapi_docs(client: TestClient) -> None:
         "/api/v1/situations/{situation_id}/context",
         "/api/v1/situations/{situation_id}/plan",
         "/api/v1/situations/{situation_id}/replan",
+        "/api/v1/situations/{situation_id}/follow-up",
         "/api/v1/situations/{situation_id}/actions",
         "/api/v1/actions/{action_id}",
         "/api/v1/situations/{situation_id}/check-ins",
         "/api/v1/dashboard",
     ]:
         assert expected in paths
+
+
+def test_minimal_situation_payload_matches_bff_recovery_api(client: TestClient) -> None:
+    headers = _register_headers(client, "minimal-sit@reclaim.app", "Minimal")
+    res = client.post(
+        "/api/v1/situations",
+        headers=headers,
+        json={
+            "title": "Laptop crashed before submission",
+            "description": "Laptop crashed before submission and deadline is tonight.",
+        },
+    )
+    assert res.status_code == 201
+    data = res.json()
+    assert data["category"] == "general"
+    assert data["urgency"] == "medium"
+    assert data["status"] == "active"
 
 
 def test_invalid_request_handling_returns_422(client: TestClient) -> None:
@@ -329,3 +359,56 @@ def test_invalid_request_handling_returns_422(client: TestClient) -> None:
         ).status_code
         == 422
     )
+
+
+def test_checkins_support_all_12_spark_moods_and_newest_first_history(
+    client: TestClient,
+) -> None:
+    headers = _register_headers(client, "sparkmoods@reclaim.app", "Mood User")
+    sit_id = client.post(
+        "/api/v1/situations",
+        headers=headers,
+        json={
+            "title": "Emotional check-in history test",
+            "description": "Verifying all 12 Spark moods persist cleanly.",
+            "category": "personal",
+            "urgency": "medium",
+        },
+    ).json()["id"]
+
+    spark_moods = [
+        "overwhelmed",
+        "steady",
+        "relieved",
+        "anxious",
+        "calm",
+        "frustrated",
+        "hopeful",
+        "exhausted",
+        "focused",
+        "uncertain",
+        "grateful",
+        "determined",
+    ]
+    for idx, mood in enumerate(spark_moods):
+        res = client.post(
+            f"/api/v1/situations/{sit_id}/check-ins",
+            headers=headers,
+            json={
+                "mood": mood,
+                "optional_feedback": f"Reflection entry {idx + 1}",
+            },
+        )
+        assert res.status_code == 201
+        body = res.json()
+        assert body["mood"] == mood
+        assert body["optional_feedback"] == f"Reflection entry {idx + 1}"
+
+    history = client.get(f"/api/v1/situations/{sit_id}/check-ins", headers=headers)
+    assert history.status_code == 200
+    items = history.json()
+    assert len(items) == 12
+    assert {item["mood"] for item in items} == set(spark_moods)
+    # Ordered newest-first
+    timestamps = [item["created_at"] for item in items]
+    assert timestamps == sorted(timestamps, reverse=True)

@@ -1,0 +1,18 @@
+[
+  {
+    "scenario": "missed-train",
+    "source_title": "IRCTC Ticket Deposit Receipt (TDR) Filing Rules",
+    "publisher": "Indian Railway Catering and Tourism Corporation (IRCTC)",
+    "source_url": "https://www.irctc.co.in/",
+    "retrieved_at": "2026-12-29",
+    "content": "If you miss a train, check whether a Ticket Deposit Receipt (TDR) can be filed online through IRCTC within the permitted time window (typically within 1–3 hours of scheduled departure depending on train status) or via the station master."
+  },
+  {
+    "scenario": "missed-train",
+    "source_title": "RailMadad — Passenger Assistance & Helpline 139",
+    "publisher": "Ministry of Railways, Government of India",
+    "source_url": "https://railmadad.indianrailways.gov.in/",
+    "retrieved_at": "2026-12-29",
+    "content": "For immediate station assistance, alternative train schedules, or refund/boarding queries after missing a train, contact Indian Railways helpline 139 or use the RailMadad portal."
+  }
+]
