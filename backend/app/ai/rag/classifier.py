@@ -37,15 +37,20 @@ class SituationClassification:
     urgency: str
 
 
+_SAFETY_CATEGORIES = frozenset({"personal_safety_harassment", "physical_health_safety"})
+
+
 def classify_situation(text: str) -> SituationClassification:
     """Classify a situation into primary/secondary categories and safety urgency."""
     lower = text.lower()
-    matched: list[str] = []
-    for cat, keywords in _CATEGORY_KEYWORDS.items():
-        if any(kw in lower for kw in keywords):
-            matched.append(cat)
+    scored: list[tuple[int, int, int, str]] = []
+    for order, (cat, keywords) in enumerate(_CATEGORY_KEYWORDS.items()):
+        hits = sum(1 for kw in keywords if kw in lower)
+        if hits > 0:
+            safety_rank = 1 if cat in _SAFETY_CATEGORIES else 0
+            scored.append((safety_rank, hits, -order, cat))
 
-    if not matched:
+    if not scored:
         return SituationClassification(
             primary_category="mixed_unknown",
             secondary_categories=[],
@@ -53,9 +58,9 @@ def classify_situation(text: str) -> SituationClassification:
             urgency="normal",
         )
 
-    safety = any(
-        c in ("physical_health_safety", "personal_safety_harassment") for c in matched
-    )
+    scored.sort(reverse=True)
+    matched = [cat for _, _, _, cat in scored]
+    safety = any(c in _SAFETY_CATEGORIES for c in matched)
     urgency = "urgent" if safety else "high" if len(matched) > 1 else "normal"
     return SituationClassification(
         primary_category=matched[0],
