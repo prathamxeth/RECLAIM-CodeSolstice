@@ -17,6 +17,7 @@ router = APIRouter(tags=["ai-rag"])
 
 class AnalyzeRequest(BaseModel):
     situation: str = Field(..., min_length=3, max_length=2000)
+    replan_context: str | None = Field(default=None, max_length=4000)
 
 
 class PlanAdapterRequest(BaseModel):
@@ -27,6 +28,12 @@ class PlanAdapterRequest(BaseModel):
 
 class ReplanAdapterRequest(PlanAdapterRequest):
     completed_actions: list[str] = Field(default_factory=list)
+    helpful_actions: list[str] = Field(default_factory=list)
+    unhelpful_actions: list[str] = Field(default_factory=list)
+    failed_actions: list[str] = Field(default_factory=list)
+    blocked_actions: list[str | dict[str, Any]] = Field(default_factory=list)
+    skipped_actions: list[str] = Field(default_factory=list)
+    user_feedback: str | None = Field(default=None, max_length=2000)
     reason: str | None = None
     new_constraints: str | None = None
 
@@ -59,7 +66,10 @@ def ai_health() -> dict[str, str]:
 @router.post("/api/v1/ai/analyze")
 async def analyze_once(payload: AnalyzeRequest) -> dict:
     final_event: dict | None = None
-    async for event in run_rag_stream(payload.situation):
+    async for event in run_rag_stream(
+        payload.situation,
+        replan_context=payload.replan_context,
+    ):
         final_event = event
 
     if not final_event or final_event.get("stage") == "unavailable":
@@ -94,6 +104,21 @@ async def plan_adapter(
     return await analyze_once(AnalyzeRequest(situation=query))
 
 
+def _format_blocked_items(items: list[str | dict[str, Any]]) -> list[str]:
+    formatted: list[str] = []
+    for item in items:
+        if isinstance(item, dict):
+            title = str(item.get("title") or "").strip()[:160]
+            reason = str(item.get("reason") or item.get("blocked_reason") or "").strip()[:240]
+            if title and reason:
+                formatted.append(f"{title} (reason: {reason})")
+            elif title:
+                formatted.append(title)
+        elif isinstance(item, str) and item.strip():
+            formatted.append(item.strip()[:240])
+    return formatted
+
+
 @router.post("/replan")
 async def replan_adapter(
     payload: ReplanAdapterRequest,
@@ -101,16 +126,49 @@ async def replan_adapter(
     authorization: str | None = Header(default=None),
 ) -> dict:
     _verify_service_key(x_api_key, authorization)
-    parts = [payload.situation]
+    outcome_lines: list[str] = []
     if payload.reason:
-        parts.append(f"Outcome / Reason for replan: {payload.reason}")
+        outcome_lines.append(f"Outcome / Reason for replan: {payload.reason.strip()[:400]}")
     if payload.new_constraints:
-        parts.append(f"Active Constraints (adapt around these): {payload.new_constraints}")
-    if payload.completed_actions:
-        parts.append(
-            f"Already completed (do not repeat): {', '.join(payload.completed_actions)}"
+        outcome_lines.append(
+            f"Active Constraints (adapt around these): {payload.new_constraints.strip()[:400]}"
         )
-    return await analyze_once(AnalyzeRequest(situation="\n".join(parts)))
+    if payload.completed_actions:
+        outcome_lines.append(
+            f"Already completed (do not repeat): {', '.join(a.strip()[:160] for a in payload.completed_actions if a.strip())}"
+        )
+    if payload.helpful_actions:
+        outcome_lines.append(
+            f"Helpful actions: {', '.join(a.strip()[:160] for a in payload.helpful_actions if a.strip())}"
+        )
+    if payload.unhelpful_actions:
+        outcome_lines.append(
+            f"Unhelpful actions (replace with better alternatives): {', '.join(a.strip()[:160] for a in payload.unhelpful_actions if a.strip())}"
+        )
+    if payload.failed_actions:
+        outcome_lines.append(
+            f"Failed actions (do not repeat unchanged): {', '.join(a.strip()[:160] for a in payload.failed_actions if a.strip())}"
+        )
+    blocked_fmt = _format_blocked_items(payload.blocked_actions)
+    if blocked_fmt:
+        outcome_lines.append(
+            f"Blocked actions and reasons (provide alternatives): {'; '.join(blocked_fmt)}"
+        )
+    if payload.skipped_actions:
+        outcome_lines.append(
+            f"Skipped actions (do not repeat unchanged): {', '.join(a.strip()[:160] for a in payload.skipped_actions if a.strip())}"
+        )
+    feedback = (payload.user_feedback or payload.additional_notes or "").strip()[:800]
+    if feedback:
+        outcome_lines.append(f"User feedback: {feedback}")
+
+    replan_context = "\n".join(outcome_lines)[:3800] if outcome_lines else None
+    return await analyze_once(
+        AnalyzeRequest(
+            situation=payload.situation[:2000],
+            replan_context=replan_context,
+        )
+    )
 
 
 @router.post("/follow-up")

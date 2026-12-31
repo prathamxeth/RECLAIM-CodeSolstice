@@ -14,7 +14,11 @@ from app.ai.retrieval.live_search import format_context_blocks
 logger = logging.getLogger(__name__)
 
 
-async def run_rag_stream(situation: str) -> AsyncIterator[dict]:
+async def run_rag_stream(
+    situation: str,
+    *,
+    replan_context: str | None = None,
+) -> AsyncIterator[dict]:
     """Yield real observable RAG stage events for SSE streaming."""
     classification = classify_situation(situation)
     yield {
@@ -44,7 +48,14 @@ async def run_rag_stream(situation: str) -> AsyncIterator[dict]:
 
         yield {"stage": "planning", "message": "Organizing prioritized recovery actions."}
         try:
-            raw_plan = await generate_structured_plan(situation, context_blocks)
+            if replan_context:
+                raw_plan = await generate_structured_plan(
+                    situation,
+                    context_blocks,
+                    replan_context=replan_context,
+                )
+            else:
+                raw_plan = await generate_structured_plan(situation, context_blocks)
             validated = validate_citations(raw_plan, chunks)
             yield {"stage": "ready", "plan": validated}
         except httpx.HTTPStatusError as exc:
