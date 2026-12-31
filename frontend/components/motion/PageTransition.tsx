@@ -11,24 +11,26 @@ export function PageTransition({ children }: { children: React.ReactNode }) {
   const reduced = Boolean(useReducedMotion());
 
   useEffect(() => {
-    if (reduced || !containerRef.current) return;
+    const el = containerRef.current;
+    if (reduced || !el) return;
 
-    const ctx = gsap.context(() => {
-      gsap.fromTo(
-        containerRef.current!,
-        { opacity: 0, y: 12, filter: "blur(6px)" },
-        {
-          opacity: 1,
-          y: 0,
-          filter: "blur(0px)",
-          duration: 0.45,
-          ease: "power3.out",
-          clearProps: "filter,transform",
-        }
-      );
-    }, containerRef);
+    gsap.killTweensOf(el);
+    const tween = gsap.fromTo(
+      el,
+      { opacity: 0.92, y: 6 },
+      {
+        opacity: 1,
+        y: 0,
+        duration: 0.28,
+        ease: "power2.out",
+        clearProps: "all",
+      }
+    );
 
-    return () => ctx.revert();
+    return () => {
+      tween.kill();
+      gsap.set(el, { clearProps: "all" });
+    };
   }, [pathname, reduced]);
 
   return (
