@@ -51,11 +51,12 @@ async def run_rag_stream(
                         "actions": [
                             {
                                 "id": "1",
-                                "title": "Contact local emergency or official cybercrime helpline",
+                                "title": "Contact emergency services (112) or official cybercrime reporting",
                                 "completed": False,
                                 "explanation": (
-                                    "Reach out to local police/emergency services or a trusted person "
-                                    "immediately if you are at risk. Preserve screenshots/evidence safely."
+                                    "Call 112 immediately if you face physical danger or an urgent safety emergency, "
+                                    "or reach out to a trusted person. Use 1930 / cybercrime.gov.in only for financial "
+                                    "cyberfraud or cybercrime reporting, and preserve screenshots safely."
                                 ),
                                 "sources": [],
                             }
@@ -130,7 +131,8 @@ async def converse_turn(
         if classification.safety_concern and not chunks:
             context_blocks.append(
                 "Safety Safeguard: No verified external citations were retrieved. "
-                "Acknowledge uncertainty rather than inventing URLs, and advise contacting local emergency services or official helplines."
+                "Acknowledge uncertainty rather than inventing URLs. Advise calling 112 for immediate "
+                "physical danger, and keep 1930 strictly scoped to financial cyberfraud reporting."
             )
         if classification.secondary_categories:
             all_domains = [classification.primary_category, *classification.secondary_categories]

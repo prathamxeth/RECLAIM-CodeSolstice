@@ -205,6 +205,8 @@ async def generate_structured_plan(
         "rather than inventing unverified procedures or citing unrelated sources.\n"
         "- If outcome context is provided, do not repeat completed, failed, blocked, or skipped actions; "
         "generate meaningful grounded alternatives for unsuccessful steps.\n"
+        "- Clearly distinguish emergency numbers: in India, 112 is for immediate physical danger or emergency response, "
+        "while 1930 is strictly for financial cyberfraud reporting (never present 1930 as a general emergency number).\n"
         "- Never promise guaranteed recovery, refunds, or outcomes not stated in the sources.\n\n"
         f"Situation: {situation}{outcome_section}\n\n"
         "Verified Sources:\n" + "\n".join(context_blocks)
@@ -237,6 +239,8 @@ async def generate_follow_up_answer(
         'Return valid JSON with keys: answer (string), cited_urls (list of strings).\n'
         "Rules:\n"
         "- Provide clear, step-by-step instructions and an alternative path if a step is blocked.\n"
+        "- Clearly distinguish emergency numbers: in India, 112 is for immediate physical danger or emergency response, "
+        "while 1930 is strictly for financial cyberfraud reporting (never present 1930 as a general emergency number).\n"
         "- Do not fabricate URLs or make unsupported recovery guarantees.\n\n"
         f"Situation: {situation}\n"
         f"Question: {question}\n\n"

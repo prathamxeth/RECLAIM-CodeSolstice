@@ -108,6 +108,9 @@ async def test_adaptive_prompts_include_complexity_and_no_guarantee_rules(
     followup_prompt = captured_payloads[1]["contents"][0]["parts"][0]["text"]
     assert "as genuinely necessary" in plan_prompt
     assert "Do not enforce an artificial action count" in plan_prompt
+    assert "112 is for immediate physical danger" in plan_prompt
+    assert "1930 is strictly for financial cyberfraud" in plan_prompt
+    assert "112 is for immediate physical danger" in followup_prompt
     assert "Never promise guaranteed recovery" in plan_prompt
     assert "unsupported recovery guarantees" in followup_prompt
 
@@ -338,6 +341,8 @@ async def test_social_media_rejected_and_safety_escalation_preserved(
     ready = [ev for ev in events if ev.get("stage") == "ready"]
     assert len(ready) == 1
     assert "Safety" in ready[0]["plan"]["title"]
+    assert "112" in ready[0]["plan"]["actions"][0]["explanation"]
+    assert "1930" in ready[0]["plan"]["actions"][0]["explanation"]
     assert ready[0]["plan"]["actions"][0]["sources"] == []
 
 
