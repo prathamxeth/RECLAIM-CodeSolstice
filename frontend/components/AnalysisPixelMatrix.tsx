@@ -2,6 +2,7 @@
 
 import React from "react";
 import { motion, useReducedMotion } from "motion/react";
+import { RAGThinkingIndicator } from "@/components/motion/RAGThinkingIndicator";
 import { PETERIK_EASE } from "@/lib/motion";
 
 export type PixelMatrixStage =
@@ -93,10 +94,17 @@ export function AnalysisPixelMatrix({
 
   return (
     <div
-      className="inline-grid grid-cols-7 gap-1.5"
+      className="relative inline-flex items-center justify-center overflow-hidden rounded-full p-3"
       role="img"
       aria-label={`Analysis stage: ${stage}`}
     >
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-55"
+      >
+        <RAGThinkingIndicator stage={stage} size="100%" />
+      </div>
+      <div className="relative z-10 inline-grid grid-cols-7 gap-1.5">
       {pattern.map((row, r) =>
         [...row].map((cell, c) => {
           const active = cell === "1";
@@ -146,6 +154,7 @@ export function AnalysisPixelMatrix({
           );
         })
       )}
+      </div>
     </div>
   );
 }
