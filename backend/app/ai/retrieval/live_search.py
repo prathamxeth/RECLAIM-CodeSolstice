@@ -168,6 +168,24 @@ def _categorize_http_error(status_code: int) -> str:
     return "upstream_http_error"
 
 
+def _authority_score(url: str) -> int:
+    """Prefer official government, academic, regulatory, and public-interest domains."""
+    host = urlparse(url).netloc.lower()
+    if any(
+        host.endswith(suffix)
+        for suffix in (".gov.in", ".nic.in", ".gov", ".ac.in", ".edu.in", ".edu")
+    ):
+        return 3
+    if any(
+        domain in host
+        for domain in ("rbi.org.in", "npci.org.in", "irctc.co.in", "sancharsaathi.gov.in")
+    ):
+        return 3
+    if host.endswith(".org") or host.endswith(".org.in"):
+        return 2
+    return 1
+
+
 def _sanitize_snippet(text: str, max_len: int = 240) -> str:
     cleaned = re.sub(r"\s+", " ", text or "").strip()
     return cleaned[:max_len]
@@ -239,10 +257,9 @@ def _extract_grounding_evidences(
                 provenance="live_search",
             )
         )
-        if len(evidences) >= max_results:
-            break
 
-    return evidences, web_queries
+    evidences.sort(key=lambda ev: _authority_score(ev.url), reverse=True)
+    return evidences[:max_results], web_queries
 
 
 class GeminiLiveSearchProvider:
@@ -381,10 +398,9 @@ def _extract_tavily_evidences(
                 provenance="live_search",
             )
         )
-        if len(evidences) >= max_results:
-            break
 
-    return evidences
+    evidences.sort(key=lambda ev: _authority_score(ev.url), reverse=True)
+    return evidences[:max_results]
 
 
 class TavilyLiveSearchProvider:

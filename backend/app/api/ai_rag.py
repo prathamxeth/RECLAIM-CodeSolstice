@@ -103,11 +103,13 @@ async def replan_adapter(
     _verify_service_key(x_api_key, authorization)
     parts = [payload.situation]
     if payload.reason:
-        parts.append(f"Reason: {payload.reason}")
+        parts.append(f"Outcome / Reason for replan: {payload.reason}")
     if payload.new_constraints:
-        parts.append(f"Constraints: {payload.new_constraints}")
+        parts.append(f"Active Constraints (adapt around these): {payload.new_constraints}")
     if payload.completed_actions:
-        parts.append(f"Already completed: {', '.join(payload.completed_actions)}")
+        parts.append(
+            f"Already completed (do not repeat): {', '.join(payload.completed_actions)}"
+        )
     return await analyze_once(AnalyzeRequest(situation="\n".join(parts)))
 
 
