@@ -220,6 +220,7 @@ async def test_prompt_injection_fencing_and_converse_integration(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("LIVE_SEARCH_ENABLED", "true")
+    monkeypatch.setenv("LIVE_SEARCH_PROVIDER", "gemini")
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
 
     class InjectedResponse:

@@ -3,6 +3,7 @@ import re
 from app.ai.providers.gemini import get_remaining_request_budget
 from app.ai.rag.chunker import KnowledgeChunk, load_curated_chunks
 from app.ai.retrieval.live_search import (
+    _CURATED_CATEGORIES,
     LiveSearchConfig,
     LiveSearchProvider,
     LiveSearchResult,
@@ -145,5 +146,8 @@ async def retrieve_hybrid_chunks(
         for c in evidences_to_knowledge_chunks(live_res.evidences)
         if c.source_url not in curated_urls
     ]
-    merged = (curated + live_chunks)[: top_k + cfg.max_results]
+    if category and category not in _CURATED_CATEGORIES and live_chunks:
+        merged = (live_chunks + curated)[: top_k + cfg.max_results]
+    else:
+        merged = (curated + live_chunks)[: top_k + cfg.max_results]
     return merged, live_res

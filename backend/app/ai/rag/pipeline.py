@@ -103,16 +103,36 @@ async def converse_turn(
     citations = validated_citations["sources"]
     lower_msg = latest_message.lower()
     needs_replan = bool(blocked_actions) or any(
-        kw in lower_msg for kw in ("didn't work", "did not work", "failed", "cannot access", "can't access")
+        kw in lower_msg
+        for kw in (
+            "didn't work",
+            "did not work",
+            "failed",
+            "cannot access",
+            "can't access",
+            "blocked",
+            "rejected",
+            "expired",
+        )
     )
     needs_resolution_confirmation = any(
         kw in lower_msg for kw in ("resolved", "fixed", "sorted", "all done")
     )
-    clarification_question = (
-        "Which portal or payment method failed, and do you have a transaction reference?"
-        if classification.primary_category == "scholarships_exams_applications" and "payment" in lower_msg
-        else None
-    )
+    clarification_question: str | None = None
+    if classification.primary_category == "scholarships_exams_applications" and "payment" in lower_msg:
+        clarification_question = (
+            "Which portal or payment method failed, and do you have a transaction reference?"
+        )
+    elif classification.primary_category == "financial_banking" and not any(
+        kw in lower_msg for kw in ("reference", "utr", "crn", "ticket")
+    ):
+        clarification_question = (
+            "Have you received a bank complaint/reference number or frozen the affected account/UPI yet?"
+        )
+
+    suggested_next_action: str | None = None
+    if needs_replan and chunks:
+        suggested_next_action = f"Try alternative channel via {chunks[0].source_title}"
 
     return {
         "acknowledgment": (
@@ -122,7 +142,7 @@ async def converse_turn(
         ),
         "response": raw.get("answer", ""),
         "clarification_question": clarification_question,
-        "suggested_next_action": None,
+        "suggested_next_action": suggested_next_action,
         "citations": citations,
         "needs_replan": needs_replan,
         "needs_resolution_confirmation": needs_resolution_confirmation,

@@ -186,7 +186,12 @@ async def generate_structured_plan(
     prompt = (
         "You are RECLAIM, a calm crisis-recovery assistant. "
         "Using ONLY the provided verified sources, return valid JSON with keys: "
-        'title (string), summary (string), actions (list of {title, explanation, source_url}).\n\n'
+        'title (string), summary (string), actions (list of {title, explanation, source_url}).\n'
+        "Rules:\n"
+        "- Adapt the number of actions to complexity: 3-4 concise actions for a focused issue, "
+        "5-7 prioritized actions for multi-domain or complex situations.\n"
+        "- Give concrete, actionable instructions and practical fallback alternatives when a step may be blocked.\n"
+        "- Never promise guaranteed recovery, refunds, or outcomes not stated in the sources.\n\n"
         f"Situation: {situation}\n\n"
         "Verified Sources:\n" + "\n".join(context_blocks)
     )
@@ -215,7 +220,10 @@ async def generate_follow_up_answer(
     prompt = (
         "You are RECLAIM, a calm crisis-recovery assistant. "
         "Answer the user's follow-up question using ONLY the provided verified sources. "
-        'Return valid JSON with keys: answer (string), cited_urls (list of strings).\n\n'
+        'Return valid JSON with keys: answer (string), cited_urls (list of strings).\n'
+        "Rules:\n"
+        "- Provide clear, step-by-step instructions and an alternative path if a step is blocked.\n"
+        "- Do not fabricate URLs or make unsupported recovery guarantees.\n\n"
         f"Situation: {situation}\n"
         f"Question: {question}\n\n"
         "Verified Sources:\n" + "\n".join(context_blocks)
