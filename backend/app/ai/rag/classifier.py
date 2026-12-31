@@ -17,10 +17,14 @@ SITUATION_CATEGORIES = (
 )
 
 _CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
-    "personal_safety_harassment": ("harass", "stalk", "threat", "assault", "unsafe", "abuse", "blackmail"),
-    "physical_health_safety": ("bleeding", "chest pain", "suicide", "self-harm", "hospital", "emergency", "accident", "injured"),
+    "personal_safety_harassment": ("harass", "stalk", "threat", "assault", "unsafe", "abuse", "blackmail", "धमकी", "असुरक्षित"),
+    "physical_health_safety": (
+        "bleeding", "chest pain", "suicide", "self-harm", "hospital", "emergency",
+        "accident", "injured", "trouble breathing", "shortness of breath", "faint",
+        "dizzy", "allergic", "severe pain", "unconscious", "asthma", "fever", "आपातकाल",
+    ),
     "digital_device_recovery": ("laptop", "phone", "stolen", "crashed", "sim", "imei", "backup", "password", "account"),
-    "financial_banking": ("bank", "upi", "fraud", "scam", "money", "card", "unauthorized", "loan", "rent"),
+    "financial_banking": ("bank", "upi", "fraud", "scam", "money", "card", "unauthorized", "loan", "rent", "धोखाधड़ी", "बैंक"),
     "travel_disruption": ("train", "irctc", "flight", "bus", "ticket", "missed", "stranded", "luggage"),
     "scholarships_exams_applications": ("scholarship", "exam", "admit card", "portal", "application", "jee", "neet", "cuet"),
     "academic_difficulties": ("assignment", "submission", "university", "professor", "thesis", "deadline", "semester"),
