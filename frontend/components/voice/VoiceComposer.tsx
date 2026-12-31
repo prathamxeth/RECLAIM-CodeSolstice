@@ -79,15 +79,31 @@ export function VoiceComposer({
     };
   }, [recorder.state, locale]);
 
-  // Automatically transcribe recorded audio and return to standard editable composer
+  // Use live interimText immediately if available; otherwise call Sarvam STT with a 6s timeout
   useEffect(() => {
     if (recorder.state !== "recorded" || !recorder.audioBlob) return;
     let cancelled = false;
     (async () => {
+      if (interimText.trim()) {
+        const next = value.trim()
+          ? `${value.trim()} ${interimText.trim()}`
+          : interimText.trim();
+        onChange(next);
+        setInterimText("");
+        recorder.setState("idle");
+        return;
+      }
+
       setTranscribing(true);
       recorder.setState("transcribing");
       try {
-        const res = await transcribeAudio(recorder.audioBlob!, speechLanguage);
+        const timeoutPromise = new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("STT timeout")), 6000)
+        );
+        const res = await Promise.race([
+          transcribeAudio(recorder.audioBlob!, speechLanguage),
+          timeoutPromise,
+        ]);
         if (!cancelled && res.transcript.trim()) {
           const next = value.trim()
             ? `${value.trim()} ${res.transcript.trim()}`
@@ -95,12 +111,7 @@ export function VoiceComposer({
           onChange(next);
         }
       } catch (err) {
-        if (!cancelled && interimText.trim()) {
-          const next = value.trim()
-            ? `${value.trim()} ${interimText.trim()}`
-            : interimText.trim();
-          onChange(next);
-        } else if (!cancelled && err instanceof VoiceServiceUnavailableError) {
+        if (!cancelled && err instanceof VoiceServiceUnavailableError) {
           recorder.setErrorMessage(messages.voice.unavailable);
         }
       } finally {
