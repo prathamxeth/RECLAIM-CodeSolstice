@@ -447,6 +447,20 @@ class RemoteHTTPAIService:
             if current_plan is not None
             else []
         )
+        blocked_actions = (
+            [
+                f"{a.title}: {a.blocked_reason}" if a.blocked_reason else a.title
+                for a in current_plan.actions
+                if a.status == "blocked"
+            ]
+            if current_plan is not None
+            else []
+        )
+        skipped_actions = (
+            [a.title for a in current_plan.actions if a.status == "skipped"]
+            if current_plan is not None
+            else []
+        )
         if isinstance(new_constraints, list):
             constraints_str = ", ".join(
                 str(item).strip() for item in new_constraints if str(item).strip()
@@ -460,6 +474,8 @@ class RemoteHTTPAIService:
                 "situation": self._format_situation_text(situation, max_len=1000),
                 "context": self._serialize_context(context),
                 "completed_actions": completed_actions,
+                "blocked_actions": blocked_actions,
+                "skipped_actions": skipped_actions,
                 "reason": reason.strip()[:400] or None,
                 "new_constraints": constraints_str[:400] or None,
                 "additional_notes": additional_notes.strip()[:300] if additional_notes else None,
