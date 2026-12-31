@@ -196,14 +196,18 @@ def resolve_situation(
     situation_id: uuid.UUID,
     payload: SituationResolveRequest,
 ) -> SituationDetail:
-    """Resolve an owned situation and optionally persist feedback fields."""
+    """Resolve an owned situation only on explicit confirmation, or persist reopening."""
     situation = get_owned_situation(db, user, situation_id)
     cleaned_outcome = (
         payload.resolution_outcome.strip() or None
         if payload.resolution_outcome is not None
         else None
     )
-    non_resolved = bool(cleaned_outcome and cleaned_outcome.lower() in _NON_RESOLVED_OUTCOMES)
+    non_resolved = (
+        (not payload.confirmed)
+        or payload.continue_recovery
+        or bool(cleaned_outcome and cleaned_outcome.lower() in _NON_RESOLVED_OUTCOMES)
+    )
     if non_resolved:
         situation.status = "active"
         situation.resolved_at = None
@@ -346,17 +350,22 @@ def replan_with_ai(
     """Invoke the AI/RAG service to create a new plan version preserving completed actions."""
     situation = get_owned_situation(db, user, situation_id)
     current_plan = _get_latest_plan_entity(situation)
-    generated = ai_service.replan(
-        situation=situation,
-        context=situation.context,
-        current_plan=current_plan,
-        reason=payload.reason,
-        new_constraints=payload.new_constraints,
-        additional_notes=payload.additional_notes,
-    )
+    replan_kwargs: dict[str, Any] = {
+        "situation": situation,
+        "context": situation.context,
+        "current_plan": current_plan,
+        "reason": payload.reason,
+        "new_constraints": payload.new_constraints,
+        "additional_notes": payload.additional_notes,
+    }
+    if payload.user_feedback is not None:
+        replan_kwargs["user_feedback"] = payload.user_feedback
+    generated = ai_service.replan(**replan_kwargs)
 
     next_version = max((p.version for p in situation.plans), default=0) + 1
     try:
+        situation.status = "active"
+        situation.resolved_at = None
         new_plan = RecoveryPlan(
             situation_id=situation.id,
             version=next_version,
@@ -380,6 +389,8 @@ def replan_with_ai(
                             priority=completed.priority,
                             status="completed",
                             position=position_cursor,
+                            was_helpful=completed.was_helpful,
+                            outcome_note=completed.outcome_note,
                             completed_at=completed.completed_at or utcnow(),
                             sources=list(completed.sources),
                         )
@@ -679,7 +690,17 @@ def update_action(
         else:
             action.completed_at = None
 
-        if new_status != "blocked" and payload.blocked_reason is None:
+        if (
+            previous_status == "blocked"
+            and action.blocked_reason
+            and new_status in ("failed", "skipped")
+            and action.outcome_note is None
+            and payload.outcome_note is None
+        ):
+            # Preserve prior failure/blocker context when reclassifying a blocked step.
+            action.outcome_note = action.blocked_reason
+
+        if new_status not in ("blocked", "failed", "skipped") and payload.blocked_reason is None:
             action.blocked_reason = None
 
         db.add(
@@ -692,6 +713,10 @@ def update_action(
 
     if payload.blocked_reason is not None:
         action.blocked_reason = payload.blocked_reason.strip() or None
+    if payload.was_helpful is not None:
+        action.was_helpful = payload.was_helpful
+    if payload.outcome_note is not None:
+        action.outcome_note = payload.outcome_note
     if payload.sources is not None:
         action.sources = [src.model_dump(exclude_none=True) for src in payload.sources]
 

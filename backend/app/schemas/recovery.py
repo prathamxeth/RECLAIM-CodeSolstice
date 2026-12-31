@@ -12,7 +12,9 @@ from pydantic import (
 )
 
 SituationStatus = Literal["active", "resolved", "archived"]
-ActionStatus = Literal["pending", "in_progress", "completed", "blocked", "skipped"]
+ActionStatus = Literal[
+    "pending", "in_progress", "completed", "blocked", "skipped", "failed"
+]
 
 
 class SourceReference(BaseModel):
@@ -59,6 +61,8 @@ class SituationResolveRequest(BaseModel):
     resolution_feedback: str | None = Field(default=None, max_length=4000)
     resolution_mood: str | None = Field(default=None, max_length=64)
     skip_feedback: bool = False
+    confirmed: bool = True
+    continue_recovery: bool = False
 
 
 class SituationContextUpsert(BaseModel):
@@ -106,7 +110,21 @@ class ActionUpdate(BaseModel):
     status: ActionStatus | None = None
     position: int | None = Field(default=None, ge=0)
     blocked_reason: str | None = Field(default=None, max_length=1000)
+    was_helpful: bool | None = None
+    outcome_note: str | None = Field(default=None, max_length=1000)
     sources: list[SourceReference] | None = None
+
+    @field_validator("outcome_note", mode="before")
+    @classmethod
+    def _validate_outcome_note(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                raise ValueError("outcome_note must not be empty or whitespace-only.")
+            return stripped
+        return value
 
 
 class ActionEventRead(BaseModel):
@@ -134,6 +152,8 @@ class ActionRead(BaseModel):
     status: str
     position: int
     blocked_reason: str | None
+    was_helpful: bool | None = None
+    outcome_note: str | None = None
     completed_at: datetime | None
     sources: list[SourceReference] = Field(default_factory=list)
     created_at: datetime
@@ -152,6 +172,16 @@ class ReplanRequest(BaseModel):
     reason: str = Field(default="", max_length=1000)
     new_constraints: list[str] | str = Field(default_factory=list)
     additional_notes: str | None = Field(default=None, max_length=2000)
+    user_feedback: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("user_feedback", mode="before")
+    @classmethod
+    def _strip_optional_feedback(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
 
 
 class PersistPlanActionInput(BaseModel):

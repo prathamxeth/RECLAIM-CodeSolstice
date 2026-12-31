@@ -160,6 +160,7 @@ class RecoveryAIService(Protocol):
         reason: str,
         new_constraints: Any,
         additional_notes: str | None = None,
+        user_feedback: str | None = None,
     ) -> AIPlanOutput: ...
 
     def follow_up(
@@ -205,6 +206,7 @@ class UnconfiguredAIService:
         reason: str,
         new_constraints: Any,
         additional_notes: str | None = None,
+        user_feedback: str | None = None,
     ) -> AIPlanOutput:
         raise AIServiceUnavailableError(
             "AI recovery planning service is not configured or unavailable."
@@ -433,6 +435,14 @@ class RemoteHTTPAIService:
             },
         )
 
+    @staticmethod
+    def _format_action_outcome(title: str, note: str | None) -> str:
+        clean_title = title.strip()[:160]
+        clean_note = (note or "").strip()
+        if clean_note:
+            return f"{clean_title} ({clean_note})"[:160]
+        return clean_title
+
     def replan(
         self,
         situation: Situation,
@@ -441,26 +451,38 @@ class RemoteHTTPAIService:
         reason: str,
         new_constraints: Any,
         additional_notes: str | None = None,
+        user_feedback: str | None = None,
     ) -> AIPlanOutput:
-        completed_actions = (
-            [a.title for a in current_plan.actions if a.status == "completed"]
-            if current_plan is not None
-            else []
-        )
-        blocked_actions = (
-            [
-                f"{a.title}: {a.blocked_reason}" if a.blocked_reason else a.title
-                for a in current_plan.actions
-                if a.status == "blocked"
-            ]
-            if current_plan is not None
-            else []
-        )
-        skipped_actions = (
-            [a.title for a in current_plan.actions if a.status == "skipped"]
-            if current_plan is not None
-            else []
-        )
+        actions = list(current_plan.actions) if current_plan is not None else []
+        completed_actions = [a.title.strip()[:160] for a in actions if a.status == "completed"]
+        helpful_actions = [
+            self._format_action_outcome(a.title, a.outcome_note)
+            for a in actions
+            if a.was_helpful is True
+        ]
+        unhelpful_actions = [
+            self._format_action_outcome(a.title, a.outcome_note)
+            for a in actions
+            if a.was_helpful is False
+        ]
+        failed_actions = [
+            self._format_action_outcome(a.title, a.outcome_note)
+            for a in actions
+            if a.status == "failed"
+        ]
+        blocked_actions: list[dict[str, str]] = []
+        for a in actions:
+            if a.status == "blocked":
+                reason_text = (a.blocked_reason or a.outcome_note or "").strip()
+                item: dict[str, str] = {"title": a.title.strip()[:160]}
+                if reason_text:
+                    item["blocked_reason"] = reason_text[:240]
+                blocked_actions.append(item)
+        skipped_actions = [
+            self._format_action_outcome(a.title, a.outcome_note)
+            for a in actions
+            if a.status == "skipped"
+        ]
         if isinstance(new_constraints, list):
             constraints_str = ", ".join(
                 str(item).strip() for item in new_constraints if str(item).strip()
@@ -468,14 +490,25 @@ class RemoteHTTPAIService:
         else:
             constraints_str = str(new_constraints).strip() if new_constraints else ""
 
+        feedback_parts = [
+            part.strip()
+            for part in (user_feedback, getattr(situation, "resolution_feedback", None))
+            if isinstance(part, str) and part.strip()
+        ]
+        merged_feedback = "; ".join(dict.fromkeys(feedback_parts))[:2000] or None
+
         return self._post_plan(
             "/replan",
             {
                 "situation": self._format_situation_text(situation, max_len=1000),
                 "context": self._serialize_context(context),
                 "completed_actions": completed_actions,
+                "helpful_actions": helpful_actions,
+                "unhelpful_actions": unhelpful_actions,
+                "failed_actions": failed_actions,
                 "blocked_actions": blocked_actions,
                 "skipped_actions": skipped_actions,
+                "user_feedback": merged_feedback,
                 "reason": reason.strip()[:400] or None,
                 "new_constraints": constraints_str[:400] or None,
                 "additional_notes": additional_notes.strip()[:300] if additional_notes else None,

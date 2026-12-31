@@ -3,6 +3,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -69,6 +70,8 @@ class Action(Base):
     status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False)
     position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     blocked_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    was_helpful: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=None)
+    outcome_note: Mapped[str | None] = mapped_column(Text, nullable=True, default=None)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     sources: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list, nullable=False)
     created_at: Mapped[datetime] = mapped_column(

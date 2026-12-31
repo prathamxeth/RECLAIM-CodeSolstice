@@ -76,7 +76,7 @@ def test_alembic_single_head_and_isolated_sqlite_upgrade_downgrade(
     alembic_cfg.set_main_option("sqlalchemy.url", db_url)
 
     script = ScriptDirectory.from_config(alembic_cfg)
-    assert script.get_heads() == ["9c4d8e2a1b3f"]
+    assert script.get_heads() == ["a4e9b2c1d703"]
 
     command.upgrade(alembic_cfg, "head")
     engine = create_engine(db_url)
@@ -94,7 +94,7 @@ def test_alembic_single_head_and_isolated_sqlite_upgrade_downgrade(
         }.issubset(sit_cols)
         with engine.connect() as conn:
             ver = conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-            assert ver == "9c4d8e2a1b3f"
+            assert ver == "a4e9b2c1d703"
     finally:
         engine.dispose()
 
